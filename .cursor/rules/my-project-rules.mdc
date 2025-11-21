@@ -1,0 +1,278 @@
+---
+alwaysApply: true
+---
+### 3. 架构总则：UI 驱动 + 工业类库
+
+3.1 架构风格  
+- 采用文档中提出的 **UI 驱动工业软件架构 + 工业类库架构** 的组合：  
+  - 上层：带 UI 的 WinForms 应用（UI 驱动）。  
+  - 下层：可复用的工业类库（Core / Communication / Services / DataAccess / Base）。  
+
+3.2 分层结构与依赖方向  
+
+**应用整体分为以下项目（建议名称）：**  
+
+- `ScrewRunout.App.WinForms`（UI 应用，WinForms）  
+- `ScrewRunout.Core`（实体与接口）  
+- `ScrewRunout.Communication`（与 SENPUM/OW-EP2 通讯的驱动层）  
+- `ScrewRunout.Services`（测量流程、业务逻辑）  
+- `ScrewRunout.DataAccess`（SQLite / SQL Server 持久化）  
+- `ScrewRunout.Base`（日志、配置、公共工具）  
+
+**依赖方向（只能向下依赖，不允许反向）：**
+
+- UI → Services → Core  
+- Services → Core, Communication, DataAccess, Base  
+- Communication → Core, Base  
+- DataAccess → Core, Base  
+- Base → 无其他项目依赖（基础工具层）。  
+
+任何地方 **禁止直接引用 WinForms 控件类型**，除了 UI 项目本身。
+
+---
+
+### 4. 各层职责与约束
+
+4.1 UI 层（`ScrewRunout.App.WinForms`）  
+- 只负责：  
+  - 显示：主界面（实时测量）、历史查询、批头规格管理、系统设置等；  
+  - 接收用户操作（按钮、下拉框等）；  
+  - 将 UI 事件映射到 Services 层的接口调用。  
+- 禁止在 UI 里直接操作 Socket、Modbus、数据库或文件系统。  
+- WinForms 中所有耗时操作必须放在后台 Task 内，用 `Invoke/BeginInvoke` 回到 UI 线程更新控件。
+
+4.2 Core 层（`ScrewRunout.Core`）  
+- 定义实体类：  
+  - `ScrewBitSpec`：批头规格（名称、RunoutMin、RunoutMax、备注等）；  
+  - `RunoutMeasurement`：测量记录（时间、规格、max/min/runout、结果等）；  
+  - `DeviceConfig`：设备配置（IP、端口、采样周期等）；  
+  - `SensorStatus`：传感器状态/错误信息；  
+  - 其它用于层间传输的简单数据对象。  
+- 定义接口：  
+  - `ISensorClient`：与 SENPUM/OW-EP2/MT1 的逻辑通讯接口；  
+  - `IMeasurementRepository`、`IBitSpecRepository`、`IConfigRepository`；  
+  - `IAlarmOutput`：统一封装硬件报警输出（红/绿灯、蜂鸣器等）。  
+
+4.3 Communication 层（`ScrewRunout.Communication`）  
+- 实现 `ISensorClient`，对上封装为高级方法：  
+  - `Task<double> ReadCurrentValueAsync(...)`  
+  - `Task<(double max, double min)> SampleRunoutAsync(...)`（可选：上位机采样模式）  
+  - `Task<SensorStatus> ReadStatusAsync()`  
+  - `Task ClearPeakHoldAsync()` 等。  
+- 内部负责：  
+  - ModbusTCP的具体实现；  
+  - 连接、重连、超时、异常处理逻辑；  
+  - 保证不直接暴露任何协议细节给上层（地址、功能码、寄存器等封装在内部）。  
+
+4.4 Services 层（`ScrewRunout.Services`）  
+- 主要服务：  
+  - `RunoutMeasurementService`：  
+    - 管理偏摆度测量流程（准备→测量→判定→保存→通知 UI）；  
+    - 可使用状态机管理测量状态（Idle / Preparing / Measuring / Completed / Aborted）。:contentReference[oaicite:6]{index=6}  
+  - `BitSpecService`：  
+    - 管理批头规格（增删改查）；  
+  - `SystemConfigService`：  
+    - 管理系统配置（IP、端口、采样周期、默认规格等）；  
+  - `UploadService`（可选）：  
+    - 向 MES / 服务器上传测量结果。  
+- 服务层必须是 **无 UI、弱状态** 的纯 C# 类，方便单元测试和复用。  
+
+4.5 DataAccess 层（`ScrewRunout.DataAccess`）  
+- 使用 SQLite/SQL Server 持久化：  
+  - 批头规格；  
+  - 测量记录；  
+  - 系统配置。  
+- 提供 Repository 实现：  
+  - `SqliteMeasurementRepository : IMeasurementRepository`  
+  - `SqliteBitSpecRepository : IBitSpecRepository` 等。  
+- 所有查询必须支持分页/条件过滤，避免一次加载所有历史数据到内存。:contentReference[oaicite:7]{index=7}  
+
+4.6 Base 层（`ScrewRunout.Base`）  
+- 提供通用工具：  
+  - 日志接口与实现（如 `ILogger`, `FileLogger`）；  
+  - `RetryHelper`（带重试次数/延迟配置）；  
+  - 线程安全队列、取消令牌帮助类；  
+  - 配置读写工具（json/ini）。  
+
+---
+
+### 5. 业务规则：螺丝偏摆度测量
+
+5.1 偏摆度定义  
+- 支持两种获取模式（二选一，后续可共存）：  
+  1. **设备模式**：  
+     - 使用 MT1 的运算功能 / P-P 模式，由设备内部计算偏摆度；  
+     - 上位机只需周期性读取指定数据编号（如运算值、P-P 值等）。  
+  2. **上位机模式**：  
+     - 在一定测量窗口内，以固定采样周期读取位移值/运算值；  
+     - 上位机实时维护 `maxValue` 和 `minValue`，结束后计算：  
+       - `runout = maxValue - minValue`。  
+- 项目优先支持设备模式，上位机模式作为备选。
+
+5.2 单次测量流程（逻辑状态机）  
+
+- 状态：  
+  - `Idle`：空闲，等待操作员或外部信号；  
+  - `Preparing`：准备阶段（清零、清峰谷、确认设备状态正常）；  
+  - `Measuring`：测量阶段（采样 / 等待设备 P-P 结果稳定）；  
+  - `Completed`：测量完成，得出 runout 与 OK/NG；  
+  - `Aborted`：测量中断（错误 / 用户取消）。  
+
+- 典型流程：  
+  1. 操作员在 UI 上选择当前螺丝批头规格；  
+  2. 螺丝放入夹具，到位（可以靠外部输入/传感器信号，或操作员按“开始测量”）；  
+  3. 进入 Preparing 状态，执行必要动作（如清零/清峰谷）；  
+  4. 进入 Measuring 状态：  
+     - 设备模式：在设定时间后读取 P-P/运算值；  
+     - 上位机模式：在一段时间内循环采样，更新 max/min；  
+  5. 测量结束，计算 runout；  
+  6. 读取当前规格允差 `[RunoutMin, RunoutMax]` 做判定：  
+     - `runout < RunoutMin` 或 `runout > RunoutMax` → NG；  
+     - 否则 → OK；  
+  7. 将结果写入数据库；  
+  8. 通知 UI 和报警输出模块更新状态（红/绿灯、声音等）。
+
+5.3 批头规格与允差配置  
+- 数据库中必须有 `ScrewBitSpec` 表，字段包括：  
+  - `Name`（如 "Bit-4mm"、"Bit-3mm"）；  
+  - `RunoutMin` / `RunoutMax`；  
+  - `Comment`；  
+- UI 必须提供批头规格管理界面：  
+  - 新建、编辑、删除规格；  
+  - 不允许删除正在使用的规格（或需确认）。  
+- 主界面上必须始终显示：  
+  - 当前选择的规格名称；  
+  - 当前允差区间；  
+  - 当前 runout 值及判定结果。  
+
+5.4 报警与联锁  
+- 逻辑判定结果和报警状态必须分离：  
+  - 判定结果由 `RunoutMeasurementService` 得出；  
+  - 报警由 `IAlarmOutput` 实现（可对接 PLC、IO 模块、继电器等）。  
+- NG 时，至少要执行：  
+  - UI 上显示红色/NG 提示；  
+  - 输出红灯 / 蜂鸣器（如果硬件可用）；  
+  - 将此次 NG 记录入数据库。  
+
+---
+
+### 6. 异步、实时性与线程规则
+
+6.1 异步原则  
+- 所有通讯、测量采样、数据库访问必须采用 `async/await` 模式。  
+- 禁止在 UI 线程上使用 `.Result` / `.Wait()` 阻塞异步任务。  
+- 长时间循环（采样、重连等）必须支持 `CancellationToken` 中断，以便程序退出时能干净结束。  
+
+6.2 实时更新与 UI 流畅  
+- 绘制实时曲线 / 显示当前值时，只在 UI 层用定时器（例如 WinForms Timer）从服务取得最新数据，不要直接在通讯线程操作控件。  
+- 日志写盘不要放在高频采样循环中；对于高频数据，只记录关键状态变化或按时间汇总。  
+
+---
+
+### 7. 数据存储与追溯规则
+
+7.1 数据库存储  
+- 使用 SQLite 作为本地主要存储：  
+  - 表结构至少包括：  
+    - `ScrewBitSpec`（规格）；  
+    - `RunoutMeasurement`（测量记录）；  
+    - `SystemConfig`（系统配置）；  
+- 测量记录内容必须包含：  
+  - 时间戳；  
+  - 批头规格 ID；  
+  - MaxValue / MinValue / Runout；  
+  - 允差区间；  
+  - OK/NG；  
+  - 操作员 / 工位号 / 设备号（如有）；  
+  - 预留字段（条码、批次等）。  
+
+7.2 数据查询与导出  
+- UI 必须提供基本查询功能：  
+  - 按时间范围过滤；  
+  - 按规格过滤；  
+  - 按结果（OK/NG）过滤；  
+- 查询结果可分页显示，每页数量限制（如 100 条）。  
+- 提供导出为 CSV/Excel 的能力（可使用 DataAccess 或 Base 工具实现）。  
+
+---
+
+### 8. 日志与异常处理规则
+
+8.1 日志  
+- 日志至少包含以下类别：  
+  - 通讯日志：连接/断开、超时、协议错误；  
+  - 业务日志：测量开始/结束、NG 结果；  
+  - 异常日志：未处理异常、数据库错误等。  
+- 日志文件不应存放在 `Program Files`，建议使用可写目录（如 `D:\ScrewRunout\Logs`）。  
+
+8.2 异常处理  
+- 业务可恢复异常（如一次读取超时）：  
+  - 记录 Warning 级别日志；  
+  - 可以重试/自动重连；  
+  - 在 UI 上展示非侵入式提示（状态栏/图标）。  
+- 不能恢复的异常（配置错误、数据库损坏等）：  
+  - 记录 Error 级别日志；  
+  - 提示用户联系工程师/重启设备。  
+
+---
+
+### 9. 配置管理与部署规则
+
+9.1 配置管理  
+- 以下配置必须可通过 UI 或配置文件修改：  
+  - 传感器网关 IP、端口、通讯协议；  
+  - 采样周期/测量窗口时长；  
+  - 默认批头规格；  
+  - 数据库路径、日志路径。  
+- 建议：  
+  - 系统级配置（IP / 端口 / 采样周期） → 配置文件（json/ini）；  
+  - 业务级配置（批头规格） → 数据库表。  
+
+9.2 部署与目录结构  
+- 推荐程序目录：`C:\ScrewRunoutApp`；  
+- 推荐数据目录：`D:\ScrewRunoutData`（包含数据库与日志）；  
+- 程序以 `x86` 方式编译，安装后禁用自动更新（由工程师手动升级）。  
+
+---
+
+### 10. 测试与质量保证规则
+
+10.1 单元测试  
+- Core 与 Services 层应尽量设计为可单测：  
+  - 测量流程（Runout 计算、NG 判定）；  
+  - 批头规格配置表的增删改查逻辑；  
+- 通讯层可通过模拟驱动 `FakeSensorClient` 进行测试，不依赖真实硬件。  
+
+10.2 集成测试 / 联调  
+- 必须在实际工控机 + 真实硬件环境下验证：  
+  - 长时间运行稳定性（至少连续运行一整班）；  
+  - 通讯断线/重连行为；  
+  - 电源掉电/重启后的自恢复能力。  
+
+---
+
+### 11. 团队协作与 AI 协作规范（6A + 5S 在项目中的落地）
+
+11.1 6A 工作流在本项目中的应用  
+- 每次新增功能/改动必须遵循：  
+  1. **Aim**：用 1～3 句话写明这次改动目标；  
+  2. **Analyze**：说明会影响哪些层（UI / Services / Core / Communication / DataAccess）；  
+  3. **Architect**：画简单类图或在文字中列出类名/接口/方法；  
+  4. **Act**：实现最小可运行版本；  
+  5. **Assess**：自查分层、性能和异常处理是否达标；  
+  6. **Adjust**：在不破坏主流程的前提下做小步优化。  
+
+11.2 5S 开发习惯  
+- **Scope**：控制每次任务规模，避免“一次要做完所有功能”。  
+- **Slice**：把大需求切成可在 1–2 小时内完成的子任务。  
+- **Schedule**：为当前迭代列出 TODO 清单，并按优先级从高到低执行。  
+- **Ship**：优先让主流程跑通（连得上、测得出、存得进），再优化 UI和性能。  
+- **Sharpen**：每完成一个阶段，进行小重构（命名/注释/结构整理），并同步更新 README 与 Project Rules。  
+
+---
+
+> 本 Project Rules 作为本项目在 Cursor / VS 中的“总规约”，  
+> 所有 AI 生成或人工编写的代码，都应尽量符合以上约束和约定。
+---
+alwaysApply: true
+---
