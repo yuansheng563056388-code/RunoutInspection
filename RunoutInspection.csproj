@@ -53,6 +53,22 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Core\Entities\DeviceConfig.cs" />
+    <Compile Include="Core\Entities\DiagnosticsReport.cs" />
+    <Compile Include="Core\Entities\RunoutMeasurement.cs" />
+    <Compile Include="Core\Entities\ScrewBitSpec.cs" />
+    <Compile Include="Core\Entities\SensorStatus.cs" />
+    <Compile Include="Core\Enums\ControlOutputState.cs" />
+    <Compile Include="Core\Enums\DetectionMode.cs" />
+    <Compile Include="Core\Enums\ErrorFlag.cs" />
+    <Compile Include="Core\Enums\MeasurementResult.cs" />
+    <Compile Include="Core\Enums\MeasurementState.cs" />
+    <Compile Include="Core\Enums\ResponseTime.cs" />
+    <Compile Include="Core\Interfaces\IBitSpecRepository.cs" />
+    <Compile Include="Core\Interfaces\IConfigRepository.cs" />
+    <Compile Include="Core\Interfaces\ILogger.cs" />
+    <Compile Include="Core\Interfaces\IMeasurementRepository.cs" />
+    <Compile Include="Core\Interfaces\ISensorClient.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Properties\Resources.resx">
@@ -67,6 +83,9 @@
     <Content Include="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <None Include="Communication\README.md" />
+    <None Include="modbustcp.md" />
+    <None Include="MT1-Runout-DataMap.md" />
     <None Include="OW-EN2_MT1_Comm.md" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
@@ -87,9 +106,6 @@
     <Folder Include="Communication\Converters\" />
     <Folder Include="Communication\Devices\" />
     <Folder Include="Communication\Modbus\" />
-    <Folder Include="Core\Entities\" />
-    <Folder Include="Core\Enums\" />
-    <Folder Include="Core\Interfaces\" />
     <Folder Include="DataAccess\Initializers\" />
     <Folder Include="DataAccess\Repositories\" />
     <Folder Include="DataAccess\Sql\" />
