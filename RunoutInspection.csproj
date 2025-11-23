@@ -71,6 +71,12 @@
     <Compile Include="Core\Interfaces\ISensorClient.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Utils\Configuration\ConfigManager.cs" />
+    <Compile Include="Utils\Extensions\DateTimeExtensions.cs" />
+    <Compile Include="Utils\Extensions\LoggerExtensions.cs" />
+    <Compile Include="Utils\Extensions\StringExtensions.cs" />
+    <Compile Include="Utils\Logging\FileLogger.cs" />
+    <Compile Include="Utils\Retry\RetryHelper.cs" />
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
@@ -115,10 +121,6 @@
     <Folder Include="Services\Diagnostics\" />
     <Folder Include="Services\Measurement\" />
     <Folder Include="UserControls\" />
-    <Folder Include="Utils\Configuration\" />
-    <Folder Include="Utils\Extensions\" />
-    <Folder Include="Utils\Logging\" />
-    <Folder Include="Utils\Retry\" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

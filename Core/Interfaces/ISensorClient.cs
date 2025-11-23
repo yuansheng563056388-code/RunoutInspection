@@ -30,7 +30,6 @@ namespace RunoutInspection.Core.Interfaces
         /// 对应OW-EN2模块数据编号15
         Task<int> GetConnectedDeviceCountAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>
         /// 读取OW-EN2模块错误状态
         /// 对应OW-EN2模块数据编号16
         /// </summary>
@@ -42,7 +41,6 @@ namespace RunoutInspection.Core.Interfaces
 
         #region MT1测量值读取
 
-        /// <summary>
         /// 读取判断值（P.V值）
         /// 对应MT1数据编号1，寄存器数2
         /// </summary>
