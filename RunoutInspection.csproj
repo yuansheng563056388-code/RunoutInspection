@@ -69,6 +69,11 @@
     <Compile Include="Core\Interfaces\ILogger.cs" />
     <Compile Include="Core\Interfaces\IMeasurementRepository.cs" />
     <Compile Include="Core\Interfaces\ISensorClient.cs" />
+    <Compile Include="DataAccess\Initializers\DatabaseInitializer.cs" />
+    <Compile Include="DataAccess\Repositories\SqliteBitSpecRepository.cs" />
+    <Compile Include="DataAccess\Repositories\SqliteConfigRepository.cs" />
+    <Compile Include="DataAccess\Repositories\SqliteMeasurementRepository.cs" />
+    <Compile Include="DataAccess\Sql\CreateTables.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Utils\Configuration\ConfigManager.cs" />
@@ -112,9 +117,6 @@
     <Folder Include="Communication\Converters\" />
     <Folder Include="Communication\Devices\" />
     <Folder Include="Communication\Modbus\" />
-    <Folder Include="DataAccess\Initializers\" />
-    <Folder Include="DataAccess\Repositories\" />
-    <Folder Include="DataAccess\Sql\" />
     <Folder Include="Forms\" />
     <Folder Include="Resources\" />
     <Folder Include="Services\Configuration\" />
