@@ -24,21 +24,6 @@ namespace RunoutInspection.Core.Interfaces
 
         #endregion
 
-        #region 系统级读取（OW-EN2模块）
-
-        /// 获取已连接的MT1设备数量
-        /// 对应OW-EN2模块数据编号15
-        Task<int> GetConnectedDeviceCountAsync(CancellationToken cancellationToken = default);
-
-        /// 读取OW-EN2模块错误状态
-        /// 对应OW-EN2模块数据编号16
-        /// </summary>
-        /// <param name="cancellationToken">取消令牌</param>
-        /// <returns>错误状态位标志（具体含义参考用户手册）</returns>
-        Task<ushort> GetModuleErrorStatusAsync(CancellationToken cancellationToken = default);
-
-        #endregion
-
         #region MT1测量值读取
 
         /// 读取判断值（P.V值）

@@ -6,28 +6,50 @@ using System.Threading.Tasks;
 
 namespace RunoutInspection.Core.Enums
 {
-    //模块输出状态枚举
+    /// <summary>
+    /// MT1控制输出状态枚举
+    /// 对应数据编号11，表示MT1的判定结果
+    /// </summary>
     public enum ControlOutputState
     {
-        // 所有输出OFF
+        /// <summary>
+        /// 未知状态（用于初始化或读取失败）
+        /// </summary>
+        Unknown = -1,
+
+        /// <summary>
+        /// 所有输出OFF（无判定）
+        /// </summary>
         AllOff = 0,
 
-        // HIGH输出ON - 测量值超过上限
+        /// <summary>
+        /// HIGH输出ON - 测量值超过上限（+NG）
+        /// </summary>
         HighOn = 1,
 
-        // GO输出ON - 测量值在合格范围内（OK）
+        /// <summary>
+        /// GO输出ON - 测量值在合格范围内（OK）⭐
+        /// </summary>
         GoOn = 2,
 
-        // LOW输出ON - 测量值低于下限
+        /// <summary>
+        /// LOW输出ON - 测量值低于下限（-NG）
+        /// </summary>
         LowOn = 4,
 
-        // 错误输出 - 设备发生错误
+        /// <summary>
+        /// 错误输出 - 设备发生错误
+        /// </summary>
         ErrorOn = 5,
 
-        // HH输出ON - 测量值超过上上限
+        /// <summary>
+        /// HH输出ON - 测量值超过上上限
+        /// </summary>
         HhOn = 8,
 
-        // LL输出ON - 测量值低于下下限
+        /// <summary>
+        /// LL输出ON - 测量值低于下下限
+        /// </summary>
         LlOn = 16
     }
 }
