@@ -4,15 +4,12 @@ using RunoutInspection.Core.Interfaces;
 
 namespace RunoutInspection.Utils.Extensions
 {
-    /// <summary>
     /// ILogger 扩展方法集合
     /// 提供日志记录的便捷功能和增强方法
-    /// </summary>
     public static class LoggerExtensions
     {
         #region 格式化日志扩展
 
-        /// <summary>
         /// 记录格式化调试信息
         /// </summary>
         /// <param name="logger">日志记录器</param>
@@ -46,7 +43,7 @@ namespace RunoutInspection.Utils.Extensions
         /// <example>
         /// <code>
         /// logger.InfoFormat("连接到设备 {0}:{1} 成功", ipAddress, port);
-        /// // 输出: "连接到设备 192.168.1.100:502 成功"
+        /// // 输出: "连接到设备 192.168.1.100:64000 成功"
         /// </code>
         /// </example>
         public static void InfoFormat(this ILogger logger, string format, params object[] args)

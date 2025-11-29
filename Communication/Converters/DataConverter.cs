@@ -3,10 +3,8 @@ using RunoutInspection.Communication.Modbus;
 
 namespace RunoutInspection.Communication.Converters
 {
-    /// <summary>
     /// 数据类型转换器
     /// 处理OW-EN2与上位机之间的数据类型转换
-    /// </summary>
     public static class DataConverter
     {
         #region 字节序枚举
@@ -51,10 +49,8 @@ namespace RunoutInspection.Communication.Converters
 
         #region 32位整数 → 浮点数转换（OW-EN2测量值）
 
-        /// <summary>
         /// 将2个寄存器（32位整数）转换为浮点数
         /// OW-EN2数据格式：整数值 / 10000.0 = 实际值（mm）
-        /// </summary>
         /// <param name="registers">包含2个寄存器值的数组</param>
         /// <param name="byteOrder">字节序，默认使用全局DefaultByteOrder</param>
         /// <returns>转换后的浮点数（单位：mm）</returns>

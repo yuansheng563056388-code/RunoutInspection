@@ -12,23 +12,18 @@ namespace RunoutInspection.DataAccess.Sql
         public const string AllTables = @"
 -- ============================================================
 -- 螺丝偏摆度检测系统 - 数据库表结构
--- 版本：1.0
--- 创建日期：2025-11-23
--- ============================================================
-
--- ============================================================
--- 表1：ScrewBitSpecs（批头规格表）
+-- 表1:ScrewBitSpecs(批头规格表)
 -- 用途：存储螺丝批头规格及允差范围
 -- ============================================================
 CREATE TABLE IF NOT EXISTS ScrewBitSpecs (
-    Id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- 主键，自增ID
+    Id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- 主键,自增ID
     Name            TEXT NOT NULL UNIQUE,               -- 规格名称，如 ""Bit-4mm""，唯一约束
-    RunoutMin       REAL NOT NULL,                      -- 允差下限（mm）
-    RunoutMax       REAL NOT NULL,                      -- 允差上限（mm）
+    RunoutMin       REAL NOT NULL,                      -- 允差下限(mm)
+    RunoutMax       REAL NOT NULL,                      -- 允差上限(mm)
     Description     TEXT,                               -- 描述/备注
-    IsActive        INTEGER NOT NULL DEFAULT 1,         -- 是否启用：1=启用，0=禁用（软删除）
-    CreatedTime     TEXT NOT NULL,                      -- 创建时间（ISO8601格式：yyyy-MM-dd HH:mm:ss）
-    UpdatedTime     TEXT,                               -- 更新时间（ISO8601格式）
+    IsActive        INTEGER NOT NULL DEFAULT 1,         -- 是否启用:1=启用,0=禁用（软删除）
+    CreatedTime     TEXT NOT NULL,                      -- 创建时间(ISO8601格式:yyyy-MM-dd HH:mm:ss)
+    UpdatedTime     TEXT,                               -- 更新时间(ISO8601格式)
     
     -- 约束：确保允差范围有效
     CHECK (RunoutMin >= 0),
@@ -42,26 +37,26 @@ CREATE INDEX IF NOT EXISTS idx_bitspecs_name ON ScrewBitSpecs(Name);
 CREATE INDEX IF NOT EXISTS idx_bitspecs_active ON ScrewBitSpecs(IsActive);
 
 -- ============================================================
--- 表2：Measurements（测量记录表）
+-- 表2:Measurements(测量记录表)
 -- 用途：存储每次偏摆度测量的完整数据
 -- ============================================================
 CREATE TABLE IF NOT EXISTS Measurements (
-    Id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- 主键，自增ID
-    Timestamp       TEXT NOT NULL,                      -- 测量时间（ISO8601格式）
+    Id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- 主键,自增ID
+    Timestamp       TEXT NOT NULL,                      -- 测量时间(ISO8601格式)
     
     -- 关联批头规格
-    BitSpecId       INTEGER NOT NULL,                   -- 批头规格ID（外键）
+    BitSpecId       INTEGER NOT NULL,                   -- 批头规格ID(外键)
     BitSpecName     TEXT NOT NULL,                      -- 批头规格名称（冗余存储，便于历史查询）
     
     -- 测量数据
-    MaxValue        REAL NOT NULL,                      -- 峰值（mm）
-    MinValue        REAL NOT NULL,                      -- 谷值（mm）
-    Runout          REAL NOT NULL,                      -- 偏摆度（mm）= MaxValue - MinValue
+    MaxValue        REAL NOT NULL,                      -- 峰值(mm)
+    MinValue        REAL NOT NULL,                      -- 谷值(mm)
+    Runout          REAL NOT NULL,                      -- 偏摆度(mm)= MaxValue - MinValue
     
     -- 判定信息（记录测量时的允差，用于历史追溯）
     RunoutMin       REAL NOT NULL,                      -- 当时的允差下限
     RunoutMax       REAL NOT NULL,                      -- 当时的允差上限
-    Result          INTEGER NOT NULL,                   -- 判定结果：0=NG, 1=OK
+    Result          INTEGER NOT NULL,                   -- 判定结果:0=NG, 1=OK
     
     -- 可追溯信息
     Operator        TEXT,                               -- 操作员
@@ -100,18 +95,18 @@ CREATE INDEX IF NOT EXISTS idx_measurements_batchno ON Measurements(BatchNo);
 CREATE INDEX IF NOT EXISTS idx_measurements_time_result ON Measurements(Timestamp DESC, Result);
 
 -- ============================================================
--- 表3：SystemConfig（系统配置表）
+-- 表3:SystemConfig(系统配置表)
 -- 用途：存储系统运行时配置参数
 -- ============================================================
 CREATE TABLE IF NOT EXISTS SystemConfig (
     Key             TEXT PRIMARY KEY,                   -- 配置键（唯一），如 ""Device.IpAddress""
     Value           TEXT NOT NULL,                      -- 配置值（字符串格式）
-    Type            TEXT NOT NULL DEFAULT 'String',     -- 值类型：String/Int/Double/Bool
-    Category        TEXT,                               -- 配置分类：Device/Measurement/UI/System
+    Type            TEXT NOT NULL DEFAULT 'String',     -- 值类型:String/Int/Double/Bool
+    Category        TEXT,                               -- 配置分类:Device/Measurement/UI/System
     Description     TEXT,                               -- 配置说明
-    UpdatedTime     TEXT NOT NULL,                      -- 更新时间（ISO8601格式）
+    UpdatedTime     TEXT NOT NULL,                      -- 更新时间(ISO8601格式)
     
-    -- 约束：限制Type字段的有效值
+    -- 约束:限制Type字段的有效值
     CHECK (Type IN ('String', 'Int', 'Double', 'Bool'))
 );
 
@@ -125,7 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_config_category ON SystemConfig(Category);
 /*
 INSERT OR IGNORE INTO SystemConfig (Key, Value, Type, Category, Description, UpdatedTime) VALUES
     ('Device.IpAddress', '192.168.1.100', 'String', 'Device', '传感器网关IP地址', datetime('now')),
-    ('Device.Port', '502', 'Int', 'Device', 'ModbusTCP端口号', datetime('now')),
+    ('Device.Port', '64000', 'Int', 'Device', 'ModbusTCP端口号', datetime('now')),
     ('Device.Timeout', '5000', 'Int', 'Device', '通讯超时时间（毫秒）', datetime('now')),
     ('Device.UnitId', '1', 'Int', 'Device', 'Modbus单元标识符', datetime('now')),
     ('Measurement.DefaultSpecId', '0', 'Int', 'Measurement', '默认批头规格ID', datetime('now')),
@@ -246,7 +241,7 @@ INSERT OR IGNORE INTO DatabaseVersion (Version, AppliedTime, Description) VALUES
         public const string InsertDefaultConfig = @"
 INSERT OR IGNORE INTO SystemConfig (Key, Value, Type, Category, Description, UpdatedTime) VALUES
     ('Device.IpAddress', '192.168.1.100', 'String', 'Device', '传感器网关IP地址', datetime('now')),
-    ('Device.Port', '502', 'Int', 'Device', 'ModbusTCP端口号', datetime('now')),
+    ('Device.Port', '', 'Int', 'Device', 'ModbusTCP端口号', datetime('now')),
     ('Device.Timeout', '5000', 'Int', 'Device', '通讯超时时间（毫秒）', datetime('now')),
     ('Device.UnitId', '1', 'Int', 'Device', 'Modbus单元标识符', datetime('now')),
     ('Device.AutoReconnect', 'true', 'Bool', 'Device', '是否自动重连', datetime('now')),
@@ -263,10 +258,10 @@ INSERT OR IGNORE INTO SystemConfig (Key, Value, Type, Category, Description, Upd
         /// </summary>
         public const string InsertSampleSpecs = @"
 INSERT OR IGNORE INTO ScrewBitSpecs (Name, RunoutMin, RunoutMax, Description, IsActive, CreatedTime, UpdatedTime) VALUES
-    ('Bit-3mm', 0.0, 0.05, '3mm螺丝批头，允差±0.05mm', 1, datetime('now'), datetime('now')),
-    ('Bit-4mm', 0.0, 0.08, '4mm螺丝批头，允差±0.08mm', 1, datetime('now'), datetime('now')),
-    ('Bit-5mm', 0.0, 0.10, '5mm螺丝批头，允差±0.10mm', 1, datetime('now'), datetime('now')),
-    ('Bit-6mm', 0.0, 0.12, '6mm螺丝批头，允差±0.12mm', 1, datetime('now'), datetime('now'));
+    ('Bit-3mm', 0.0, 0.05, '3mm螺丝批头,允差±0.05mm', 1, datetime('now'), datetime('now')),
+    ('Bit-4mm', 0.0, 0.08, '4mm螺丝批头,允差±0.08mm', 1, datetime('now'), datetime('now')),
+    ('Bit-5mm', 0.0, 0.10, '5mm螺丝批头,允差±0.10mm', 1, datetime('now'), datetime('now')),
+    ('Bit-6mm', 0.0, 0.12, '6mm螺丝批头,允差±0.12mm', 1, datetime('now'), datetime('now'));
 ";
 
         /// <summary>

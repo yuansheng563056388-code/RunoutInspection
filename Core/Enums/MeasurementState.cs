@@ -22,6 +22,9 @@ namespace RunoutInspection.Core.Enums
         Completed = 3,
 
         // 已中止 - 测量被取消或发生错误
-        Aborted = 4
+        Aborted = 4,
+
+        // 错误状态 - 测量过程中发生错误
+        Error = 5
     }
 }

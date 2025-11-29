@@ -340,6 +340,22 @@ namespace RunoutInspection.Utils.Configuration
             return await GetValueAsync<int>("RunoutLogging.MaxLogFileDays", 30);
         }
 
+        /// <summary>
+        /// 获取测量窗口时间（毫秒）（异步）
+        /// </summary>
+        public async Task<int> GetMeasurementWindowAsync()
+        {
+            return await GetValueAsync<int>("Measurement.Window", 3000);
+        }
+
+        /// <summary>
+        /// 获取采样间隔（毫秒）（异步）
+        /// </summary>
+        public async Task<int> GetSamplingIntervalAsync()
+        {
+            return await GetValueAsync<int>("Measurement.SamplingInterval", 100);
+        }
+
         #endregion
 
         #region 私有方法
