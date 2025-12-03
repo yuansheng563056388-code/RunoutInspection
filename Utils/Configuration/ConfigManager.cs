@@ -88,14 +88,14 @@ namespace RunoutInspection.Utils.Configuration
                         var config = new DeviceConfig
                         {
                             // 网络配置
-                            IP = deviceSection["IP"]?.ToString() ?? "192.168.1.100",
+                            IP = deviceSection["IP"]?.ToString() ?? "192.168.2.99",
                             Port = deviceSection["Port"]?.ToObject<int>() ?? 64000,
                             UnitId = deviceSection["UnitId"]?.ToObject<byte>() ?? 1,
                             MT1DeviceAddress = deviceSection["MT1Address"]?.ToObject<byte>() ?? 1,
 
                             // 通信参数
                             ConnectionTimeout = deviceSection["ConnectionTimeout"]?.ToObject<int>() ?? 5000,
-                            ReadTimeout = deviceSection["ReadTimeout"]?.ToObject<int>() ?? 3000,
+                            ReadTimeout = deviceSection["ReadTimeout"]?.ToObject<int>() ?? 5000,
                             RetryCount = deviceSection["RetryCount"]?.ToObject<int>() ?? 3,
                             RetryDelay = deviceSection["RetryDelay"]?.ToObject<int>() ?? 500,
 

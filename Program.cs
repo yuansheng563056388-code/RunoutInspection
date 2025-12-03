@@ -236,6 +236,7 @@ namespace RunoutInspection
                     sensorClient,
                     measurementRepo,  // 第2个参数：IMeasurementRepository
                     bitSpecRepo,      // 第3个参数：IBitSpecRepository
+                    deviceConfig,     // 第4个参数：DeviceConfig（含测量窗口配置）
                     Logger
                 );
                 result.AddStep("测量服务创建成功");

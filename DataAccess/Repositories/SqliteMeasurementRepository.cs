@@ -349,8 +349,8 @@ namespace RunoutInspection.DataAccess.Repositories
             command.Parameters.AddWithValue("@BitSpecId", measurement.BitSpecId);
             command.Parameters.AddWithValue("@BitSpecName", measurement.BitSpecName ?? string.Empty);
             
-            command.Parameters.AddWithValue("@MaxValue", measurement.PeakValue);
-            command.Parameters.AddWithValue("@MinValue", measurement.ValleyValue);
+            //command.Parameters.AddWithValue("@MaxValue", measurement.PeakValue);
+            //command.Parameters.AddWithValue("@MinValue", measurement.ValleyValue);
             command.Parameters.AddWithValue("@Runout", measurement.RunoutValue);
             
             command.Parameters.AddWithValue("@RunoutMin", measurement.RunoutMin);
@@ -401,8 +401,8 @@ namespace RunoutInspection.DataAccess.Repositories
                 BitSpecId = reader.GetInt32(reader.GetOrdinal("BitSpecId")),
                 BitSpecName = reader.GetString(reader.GetOrdinal("BitSpecName")),
                 
-                PeakValue = reader.GetDouble(reader.GetOrdinal("MaxValue")),
-                ValleyValue = reader.GetDouble(reader.GetOrdinal("MinValue")),
+                //PeakValue = reader.GetDouble(reader.GetOrdinal("MaxValue")),
+                //ValleyValue = reader.GetDouble(reader.GetOrdinal("MinValue")),
                 RunoutValue = reader.GetDouble(reader.GetOrdinal("Runout")),
                 
                 RunoutMin = reader.GetDouble(reader.GetOrdinal("RunoutMin")),

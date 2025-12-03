@@ -185,10 +185,12 @@ namespace RunoutInspection.UserControls
                 btnTestConnection.Enabled = false;
                 btnTestConnection.Text = "测试中...";
 
-                // 尝试连接
+                // 尝试连接（使用界面上配置的超时值）
+                int readTimeout = int.TryParse(txtReadTimeout.Text, out int rt) ? rt : 5000;
                 bool success = await _sensorClient.ConnectAsync(
                     txtIP.Text.Trim(),
                     int.Parse(txtPort.Text),
+                    readTimeout,
                     System.Threading.CancellationToken.None
                 );
 
@@ -272,31 +274,41 @@ namespace RunoutInspection.UserControls
 
             // 读取现有配置
             var json = await Task.Run(() => File.ReadAllText(configPath));
-            var config = Newtonsoft.Json.JsonConvert.DeserializeObject<dynamic>(json);
+            var config = Newtonsoft.Json.Linq.JObject.Parse(json);
+
+            // 确保各个配置节点存在
+            if (config["Device"] == null)
+                config["Device"] = new Newtonsoft.Json.Linq.JObject();
+            if (config["Measurement"] == null)
+                config["Measurement"] = new Newtonsoft.Json.Linq.JObject();
+            if (config["RunoutLogging"] == null)
+                config["RunoutLogging"] = new Newtonsoft.Json.Linq.JObject();
+            if (config["Database"] == null)
+                config["Database"] = new Newtonsoft.Json.Linq.JObject();
 
             // 更新设备配置
-            config.Device.IP = txtIP.Text.Trim();
-            config.Device.Port = int.Parse(txtPort.Text);
-            config.Device.UnitId = int.Parse(txtUnitId.Text);
-            config.Device.ConnectionTimeout = int.Parse(txtConnectionTimeout.Text);
-            config.Device.ReadTimeout = int.Parse(txtReadTimeout.Text);
-            config.Device.RetryCount = int.Parse(txtRetryCount.Text);
-            config.Device.RetryDelay = int.Parse(txtRetryDelay.Text);
+            config["Device"]["IP"] = txtIP.Text.Trim();
+            config["Device"]["Port"] = int.Parse(txtPort.Text);
+            config["Device"]["UnitId"] = int.Parse(txtUnitId.Text);
+            config["Device"]["ConnectionTimeout"] = int.Parse(txtConnectionTimeout.Text);
+            config["Device"]["ReadTimeout"] = int.Parse(txtReadTimeout.Text);
+            config["Device"]["RetryCount"] = int.Parse(txtRetryCount.Text);
+            config["Device"]["RetryDelay"] = int.Parse(txtRetryDelay.Text);
 
             // 更新测量参数
-            config.Measurement.Window = int.Parse(txtMeasureWindow.Text);
-            config.Measurement.SamplingInterval = int.Parse(txtSamplingInterval.Text);
+            config["Measurement"]["Window"] = int.Parse(txtMeasureWindow.Text);
+            config["Measurement"]["SamplingInterval"] = int.Parse(txtSamplingInterval.Text);
 
             // 更新日志配置
-            config.RunoutLogging.Level = cmbLogLevel.SelectedItem.ToString();
-            config.RunoutLogging.Directory = txtLogDirectory.Text.Trim();
-            config.RunoutLogging.MaxLogFileDays = int.Parse(txtMaxLogFileDays.Text);
+            config["RunoutLogging"]["Level"] = cmbLogLevel.SelectedItem.ToString();
+            config["RunoutLogging"]["Directory"] = txtLogDirectory.Text.Trim();
+            config["RunoutLogging"]["MaxLogFileDays"] = int.Parse(txtMaxLogFileDays.Text);
 
             // 更新数据库配置
-            config.Database.Path = txtDatabasePath.Text.Trim();
+            config["Database"]["Path"] = txtDatabasePath.Text.Trim();
 
             // 写回文件（格式化输出）
-            var newJson = Newtonsoft.Json.JsonConvert.SerializeObject(config, Newtonsoft.Json.Formatting.Indented);
+            var newJson = config.ToString(Newtonsoft.Json.Formatting.Indented);
             await Task.Run(() => File.WriteAllText(configPath, newJson));
         }
 

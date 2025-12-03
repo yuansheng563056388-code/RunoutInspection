@@ -20,10 +20,10 @@ namespace RunoutInspection.Core.Entities
         public string BitSpecName { get; set; }
 
         /// 峰值（单位：mm）
-        public double PeakValue { get; set; }
+        //public double PeakValue { get; set; }
 
         /// 谷值（单位：mm）
-        public double ValleyValue { get; set; }
+        //public double ValleyValue { get; set; }
 
         /// 偏摆度（峰值-谷值，单位：mm）
         public double RunoutValue { get; set; }

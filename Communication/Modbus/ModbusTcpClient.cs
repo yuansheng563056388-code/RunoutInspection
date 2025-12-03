@@ -244,11 +244,20 @@ namespace RunoutInspection.Communication.Modbus
                     _logger?.DebugFormat("  发送：{0}", ModbusTcpFrame.FormatFrame(request));
 
                     // 发送请求
+                    _logger?.DebugFormat("[发送前] Stream状态: CanWrite={0}, CanRead={1}, DataAvailable={2}",
+                        _stream?.CanWrite ?? false, _stream?.CanRead ?? false, _stream?.DataAvailable ?? false);
+                    
                     _stream.Write(request, 0, request.Length);
                     _stream.Flush();
+                    
+                    _logger?.DebugFormat("[发送后] Write+Flush完成, 准备读取响应...");
 
                     // 接收响应（先读取MBAP Header，确定总长度）
                     byte[] header = new byte[ModbusConstants.MBAP_HEADER_LENGTH];
+                    
+                    _logger?.DebugFormat("[读取Header前] 期望读取{0}字节MBAP头, Stream.DataAvailable={1}",
+                        header.Length, _stream?.DataAvailable ?? false);
+                    
                     int headerBytesRead = ReadExactly(_stream, header, 0, header.Length);
 
                     if (headerBytesRead != header.Length)
@@ -256,12 +265,19 @@ namespace RunoutInspection.Communication.Modbus
                         throw new ModbusException($"MBAP Header接收不完整：期望{header.Length}字节，实际{headerBytesRead}字节");
                     }
 
-                    // 解析长度字段
+                    // 解析长度字段（Length = UnitID(1) + PDU长度）
                     ushort length = (ushort)((header[4] << 8) | header[5]);
-                    int pduLength = length - 1;  // 长度包含Unit ID(1字节) + PDU
+                    int remainingLength = length - 1; // Unit ID 已包含在 header 中
 
-                    // 读取剩余数据（Unit ID + PDU）
-                    byte[] pdu = new byte[length];
+                    if (remainingLength <= 0)
+                    {
+                        throw new ModbusException($"Length字段无效：{length}");
+                    }
+
+                    _logger?.DebugFormat("[读取PDU前] Length字段={0}，实际需再读取={1}字节", length, remainingLength);
+
+                    // 读取剩余数据（Function + ByteCount + Data...）
+                    byte[] pdu = new byte[remainingLength];
                     int pduBytesRead = ReadExactly(_stream, pdu, 0, pdu.Length);
 
                     if (pduBytesRead != pdu.Length)
@@ -351,18 +367,61 @@ namespace RunoutInspection.Communication.Modbus
                     _stream.Write(request, 0, request.Length);
                     _stream.Flush();
 
-                    // 接收响应（写单个寄存器的响应固定12字节）
-                    byte[] response = new byte[ModbusConstants.WRITE_SINGLE_REQUEST_LENGTH];
-                    int bytesRead = ReadExactly(_stream, response, 0, response.Length);
+                    // ========== 两步读取策略（支持异常响应） ==========
+                    
+                    // 第一步：读取 MBAP 头（7字节）获取 Length 字段
+                    byte[] mbapHeader = new byte[ModbusConstants.MBAP_HEADER_LENGTH];
+                    int headerRead = ReadExactly(_stream, mbapHeader, 0, ModbusConstants.MBAP_HEADER_LENGTH);
 
-                    if (bytesRead != response.Length)
+                    if (headerRead != ModbusConstants.MBAP_HEADER_LENGTH)
                     {
-                        throw new ModbusException($"响应接收不完整：期望{response.Length}字节，实际{bytesRead}字节");
+                        throw new ModbusException($"MBAP头接收不完整：期望{ModbusConstants.MBAP_HEADER_LENGTH}字节，实际{headerRead}字节");
                     }
+
+                    // 从 MBAP 头解析 Length 字段（字节4-5，大端序）
+                    // Length = Unit ID (1字节) + PDU 长度
+                    ushort length = (ushort)((mbapHeader[4] << 8) | mbapHeader[5]);
+                    
+                    // 第二步：读取剩余数据（Length - 1 字节的 Unit ID 已包含在后续 PDU 中）
+                    // 实际需要读取的是 Length 字节（包括 Unit ID）
+                    // 但 MBAP 头中 Unit ID 还未读，所以需要读取 length 字节
+                    // 注意：MBAP Header 是 7 字节，其中 Unit ID 算在 Length 里
+                    // 所以 MBAP Header 实际只有 6 字节，第 7 字节（Unit ID）算在 Length 里
+                    // 但我们已经读了完整的 7 字节 MBAP，所以只需读取 (length - 1) 字节的 PDU
+                    int pduLength = length - 1;  // 减去 Unit ID 的 1 字节
+                    
+                    if (pduLength <= 0 || pduLength > 256)
+                    {
+                        throw new ModbusException($"PDU长度异常：{pduLength}字节");
+                    }
+
+                    byte[] pduData = new byte[pduLength];
+                    int pduRead = ReadExactly(_stream, pduData, 0, pduLength);
+
+                    if (pduRead != pduLength)
+                    {
+                        throw new ModbusException($"PDU数据接收不完整：期望{pduLength}字节，实际{pduRead}字节");
+                    }
+
+                    // 组装完整响应帧
+                    byte[] response = new byte[ModbusConstants.MBAP_HEADER_LENGTH + pduLength];
+                    Array.Copy(mbapHeader, 0, response, 0, ModbusConstants.MBAP_HEADER_LENGTH);
+                    Array.Copy(pduData, 0, response, ModbusConstants.MBAP_HEADER_LENGTH, pduLength);
 
                     _logger?.DebugFormat("← 接收：{0}", ModbusTcpFrame.FormatFrame(response));
 
-                    // 解析响应
+                    // 检查是否为异常响应（功能码 >= 0x80）
+                    byte functionCode = pduData[0];
+                    if (ModbusConstants.IsExceptionResponse(functionCode))
+                    {
+                        byte exceptionCode = pduData.Length > 1 ? pduData[1] : (byte)0;
+                        string description = ModbusConstants.GetExceptionDescription(exceptionCode);
+                        _logger?.ErrorFormat("Modbus异常响应：功能码=0x{0:X2}，异常码=0x{1:X2}，描述={2}",
+                            functionCode, exceptionCode, description);
+                        throw new ModbusException($"设备返回异常：{description}（异常码：0x{exceptionCode:X2}）");
+                    }
+
+                    // 解析正常响应
                     ModbusTcpFrame.ParseWriteSingleResponse(
                         response, currentTransactionId, registerAddress, value);
 
@@ -405,17 +464,55 @@ namespace RunoutInspection.Communication.Modbus
         /// </summary>
         private int ReadExactly(NetworkStream stream, byte[] buffer, int offset, int count)
         {
+            // 【调试日志】记录读取开始
+            int threadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            _logger?.DebugFormat("[ReadExactly] 开始读取: 期望={0}字节, 超时={1}ms, 线程ID={2}, Stream.CanRead={3}, DataAvailable={4}",
+                count, 
+                stream?.ReadTimeout ?? -1, 
+                threadId,
+                stream?.CanRead ?? false,
+                stream?.DataAvailable ?? false);
+
             int totalRead = 0;
+            int loopCount = 0;
+            
             while (totalRead < count)
             {
-                int bytesRead = stream.Read(buffer, offset + totalRead, count - totalRead);
+                loopCount++;
+                int remaining = count - totalRead;
+                
+                _logger?.DebugFormat("[ReadExactly] 循环#{0}: 已读={1}, 剩余={2}, DataAvailable={3}",
+                    loopCount, totalRead, remaining, stream?.DataAvailable ?? false);
+                
+                int bytesRead = 0;
+                try
+                {
+                    bytesRead = stream.Read(buffer, offset + totalRead, remaining);
+                    
+                    _logger?.DebugFormat("[ReadExactly] 循环#{0}: Read返回={1}字节",
+                        loopCount, bytesRead);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.ErrorFormat("[ReadExactly] 循环#{0}: Read异常! 类型={1}, 消息={2}",
+                        loopCount, ex.GetType().Name, ex.Message);
+                    throw;
+                }
+                
                 if (bytesRead == 0)
                 {
                     // 连接已关闭
+                    _logger?.ErrorFormat("[ReadExactly] 连接已关闭! 已读={0}/{1}字节, 循环次数={2}",
+                        totalRead, count, loopCount);
                     throw new IOException("连接已关闭，无法继续读取");
                 }
+                
                 totalRead += bytesRead;
             }
+            
+            _logger?.DebugFormat("[ReadExactly] 读取完成: 总共={0}字节, 循环次数={1}, 线程ID={2}",
+                totalRead, loopCount, threadId);
+            
             return totalRead;
         }
 

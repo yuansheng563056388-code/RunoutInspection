@@ -196,13 +196,9 @@ namespace RunoutInspection.Communication.Constants
         /// <returns>完整的16位寄存器地址</returns>
         /// <example>
         /// 示例1：读取第1台MT1的峰值
-        /// ushort addr = BuildRegisterAddress(1, MT1Constants.DATA_PEAK);
+        /// ushort addr = 
+        /// (1, MT1Constants.DATA_PEAK);
         /// // 返回：0x0107（高字节0x01=设备1，低字节0x07=峰值）
-        /// 
-        /// 示例2：读取OW-EN2模块已连接设备数
-        /// ushort addr = BuildRegisterAddress(0, MT1Constants.DATA_DEVICE_COUNT);
-        /// // 返回：0x000F（高字节0x00=模块自身，低字节0x0F=数据编号15）
-        /// </example>
         public static ushort BuildRegisterAddress(byte deviceAddr, byte dataNumber)
         {
             // 验证设备地址范围

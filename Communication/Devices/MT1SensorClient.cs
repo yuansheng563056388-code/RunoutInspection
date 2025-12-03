@@ -61,16 +61,23 @@ namespace RunoutInspection.Communication.Devices
         /// <summary>
         /// 连接到 OW-EN2 模块
         /// </summary>
+        /// <param name="ip">OW-EN2的IP地址</param>
+        /// <param name="port">OW-EN2的TCP端口</param>
+        /// <param name="timeoutMs">读写超时时间（毫秒），默认5000ms</param>
+        /// <param name="cancellationToken">取消令牌</param>
+        /// <returns>连接是否成功</returns>
         public async Task<bool> ConnectAsync(
             string ip,
             int port,
+            int timeoutMs = 5000,
             CancellationToken cancellationToken = default)
         {
             try
             {
-                _logger?.InfoFormat("正在连接 MT1 传感器：{0}:{1}（Unit ID={2}）", ip, port, _unitId);
+                _logger?.InfoFormat("正在连接 MT1 传感器：{0}:{1}（Unit ID={2}，超时={3}ms）", 
+                    ip, port, _unitId, timeoutMs);
 
-                bool success = await _modbus.ConnectAsync(ip, port, cancellationToken: cancellationToken);
+                bool success = await _modbus.ConnectAsync(ip, port, timeoutMs, cancellationToken);
 
                 if (success)
                 {

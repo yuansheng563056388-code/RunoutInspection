@@ -31,7 +31,8 @@ namespace RunoutInspection.UserControls
         private List<ScrewBitSpec> _bitSpecs;  // 规格列表
         private ScrewBitSpec _currentSpec;     // 当前选中的规格
         private RunoutMeasurement _lastMeasurement;  // 最后一次测量结果
-        private CancellationTokenSource _cts;  // 取消令牌
+        private CancellationTokenSource _cts;  // 面板级取消令牌（用于后台任务）
+        private CancellationTokenSource _measurementCts;  // 测量专用取消令牌
 
         #endregion
 
@@ -103,6 +104,10 @@ namespace RunoutInspection.UserControls
                 // 取消后台任务
                 _cts?.Cancel();
                 _cts?.Dispose();
+
+                // 取消测量任务
+                _measurementCts?.Cancel();
+                _measurementCts?.Dispose();
 
                 if (components != null)
                 {
@@ -197,6 +202,7 @@ namespace RunoutInspection.UserControls
                 bool success = await _sensorClient.ConnectAsync(
                     _deviceConfig.IP,
                     _deviceConfig.Port,
+                    _deviceConfig.ReadTimeout,  // 使用配置中的超时值
                     _cts.Token
                 );
 
@@ -251,13 +257,25 @@ namespace RunoutInspection.UserControls
 
                 _logger.Info($"开始测量，规格：{_currentSpec.Name}");
 
+                // 为本次测量创建专用的取消令牌
+                _measurementCts?.Dispose();
+                _measurementCts = new CancellationTokenSource();
+
                 // 调用测量服务
                 var result = await _measurementService.StartMeasurementAsync(
                     _currentSpec.Id,
-                    _cts.Token
+                    _measurementCts.Token
                 );
 
                 // 测量完成后的处理在 OnMeasurementCompleted 事件中
+            }
+            catch (OperationCanceledException)
+            {
+                // 用户主动取消测量
+                _logger.Info("用户取消测量");
+                ShowInfo("测量已取消");
+                btnStartMeasure.Enabled = _sensorClient.IsConnected;
+                btnStopMeasure.Enabled = false;
             }
             catch (Exception ex)
             {
@@ -276,12 +294,21 @@ namespace RunoutInspection.UserControls
             try
             {
                 _logger.Info("用户请求停止测量");
-                // TODO: 实现停止测量逻辑（需要在 Service 中添加 CancelMeasurement 方法）
-                ShowInfo("停止测量功能待实现");
+
+                // 取消当前测量
+                if (_measurementCts != null && !_measurementCts.IsCancellationRequested)
+                {
+                    _measurementCts.Cancel();
+                    _logger.Info("已发送取消信号");
+                }
+
+                // 更新按钮状态
+                btnStopMeasure.Enabled = false;
             }
             catch (Exception ex)
             {
                 _logger.Error("停止测量失败", ex);
+                ShowError($"停止测量失败：{ex.Message}");
             }
         }
 
@@ -432,8 +459,8 @@ namespace RunoutInspection.UserControls
                 // 测量成功，更新显示
                 _lastMeasurement = e.Result;
 
-                lblMaxValue.Text = $"{e.Result.PeakValue:F4} mm";
-                lblMinValue.Text = $"{e.Result.ValleyValue:F4} mm";
+                //lblMaxValue.Text = $"{e.Result.PeakValue:F4} mm";
+                //lblMinValue.Text = $"{e.Result.ValleyValue:F4} mm";
                 lblRunoutValue.Text = $"{e.Result.RunoutValue:F4} mm";
 
                 // 更新判定结果
@@ -527,8 +554,8 @@ namespace RunoutInspection.UserControls
             // CSV 数据行
             csv.AppendLine($"{measurement.MeasureTime:yyyy-MM-dd HH:mm:ss}," +
                            $"{measurement.BitSpecName}," +
-                           $"{measurement.PeakValue:F4}," +
-                           $"{measurement.ValleyValue:F4}," +
+                           //$"{measurement.PeakValue:F4}," +
+                           //$"{measurement.ValleyValue:F4}," +
                            $"{measurement.RunoutValue:F4}," +
                            $"{measurement.RunoutMin:F4}," +
                            $"{measurement.RunoutMax:F4}," +
@@ -619,6 +646,145 @@ namespace RunoutInspection.UserControls
         }
 
         #endregion
+
+        # region 测试读取基础数据
+        /// 测试读取基础数据（验证通讯）
+        //    private async void btnTestRead_Click(object sender, EventArgs e)
+        //    {
+        //        try
+        //        {
+        //            // 检查连接
+        //            if (!_sensorClient.IsConnected)
+        //            {
+        //                ShowWarning("传感器未连接，请先连接传感器");
+        //                return;
+        //            }
+
+        //            _logger.Info("=== 开始测试读取基础数据 ===");
+        //            ShowInfo("开始测试读取...");
+
+        //            // 设备地址（从配置读取）
+        //            byte deviceAddr = (byte)_deviceConfig.MT1DeviceAddress;
+
+        //            // ========== 测试1：读取 P.V（数据编号1，最基础的测量值） ==========
+        //            _logger.Info("测试1：读取 P.V（数据编号1）...");
+        //            try
+        //            {
+        //                double pv = await _sensorClient.ReadPVAsync(deviceAddr, _cts.Token);
+        //                _logger.Info($"✓ P.V = {pv:F4} mm");
+        //            }
+        //            catch (Exception ex)
+        //            {
+        //                _logger.Error($"✗ 读取 P.V 失败：{ex.Message}", ex);
+        //                ShowError($"读取 P.V 失败：{ex.Message}");
+        //                return;  // P.V 都读不到，后续就不用测试了
+        //            }
+
+        //            await Task.Delay(200);  // 给设备喘息时间
+
+        //            // ========== 测试2：读取控制输出状态（数据编号11） ==========
+        //            _logger.Info("测试2：读取控制输出状态（数据编号11）...");
+        //            try
+        //            {
+        //                var outputState = await _sensorClient.ReadOutputStateAsync(deviceAddr, _cts.Token);
+        //                _logger.Info($"✓ 控制输出状态 = {outputState} ({(int)outputState})");
+
+        //                string outputDesc;
+        //                switch (outputState)
+        //                {
+        //                    case ControlOutputState.AllOff:
+        //                        outputDesc = "所有输出关闭";
+        //                        break;
+        //                    case ControlOutputState.HighOn:
+        //                        outputDesc = "HIGH输出";
+        //                        break;
+        //                    case ControlOutputState.GoOn:
+        //                        outputDesc = "GO输出（OK）";
+        //                        break;
+        //                    case ControlOutputState.LowOn:
+        //                        outputDesc = "LOW输出";
+        //                        break;
+        //                    case ControlOutputState.ErrorOn:
+        //                        outputDesc = "错误输出";
+        //                        break;
+        //                    case ControlOutputState.HhOn:
+        //                        outputDesc = "HH输出";
+        //                        break;
+        //                    case ControlOutputState.LlOn:
+        //                        outputDesc = "LL输出";
+        //                        break;
+        //                    default:
+        //                        outputDesc = "未知状态";
+        //                        break;
+        //                }
+        //                _logger.Info($"  含义：{outputDesc}");
+        //            }
+        //            catch (Exception ex)
+        //            {
+        //                _logger.Error($"✗ 读取控制输出失败：{ex.Message}", ex);
+        //            }
+
+        //            await Task.Delay(200);
+
+        //            // ========== 测试3：读取错误状态（数据编号12） ==========
+        //            _logger.Info("测试3：读取错误状态（数据编号12）...");
+        //            try
+        //            {
+        //                ushort errorStatus = await _sensorClient.ReadErrorStatusAsync(deviceAddr, _cts.Token);
+        //                _logger.Info($"✓ 错误状态 = 0x{errorStatus:X4} ({errorStatus})");
+
+        //                if (errorStatus == 0)
+        //                {
+        //                    _logger.Info("  ✓ 无错误");
+        //                }
+        //                else
+        //                {
+        //                    _logger.Warning("  ⚠ 检测到错误，错误位：");
+        //                    // 解析错误位
+        //                    if ((errorStatus & 0x0001) != 0) _logger.Warning("    - bit0: 过流错误（ErC）");
+        //                    if ((errorStatus & 0x0002) != 0) _logger.Warning("    - bit1: 传感器头错误（ErH）");
+        //                    if ((errorStatus & 0x0004) != 0) _logger.Warning("    - bit2: 头系统错误（ErH.sys）");
+        //                    if ((errorStatus & 0x0008) != 0) _logger.Warning("    - bit3: EEPROM错误（ErE）");
+        //                    if ((errorStatus & 0x0010) != 0) _logger.Warning("    - bit4: 堵塞检测错误（Er.chk）");
+        //                    if ((errorStatus & 0x0020) != 0) _logger.Warning("    - bit5: 自定时延时错误（Er.dLY）");
+        //                    if ((errorStatus & 0x0040) != 0) _logger.Warning("    - bit6: 单元台数错误（Er.unt）");
+        //                    if ((errorStatus & 0x0080) != 0) _logger.Warning("    - bit7: 通信错误（Er.con）");
+        //                    if ((errorStatus & 0x0100) != 0) _logger.Warning("    - bit8: 运算错误（Er.CAL）");
+        //                    if ((errorStatus & 0x0200) != 0) _logger.Warning("    - bit9: 运算专用模式错误");
+        //                    if ((errorStatus & 0x0400) != 0) _logger.Warning("    - bit10: ALL.GO输出错误");
+        //                    if ((errorStatus & 0x0800) != 0) _logger.Warning("    - bit11: 模拟量输出错误（ErA）");
+        //                }
+        //            }
+        //            catch (Exception ex)
+        //            {
+        //                _logger.Error($"✗ 读取错误状态失败：{ex.Message}", ex);
+        //            }
+
+        //            await Task.Delay(200);
+
+        //            // ========== 测试4：读取 R.V（数据编号3，原始值） ==========
+        //            _logger.Info("测试4：读取 R.V（数据编号3）...");
+        //            try
+        //            {
+        //                double rv = await _sensorClient.ReadRVAsync(deviceAddr, _cts.Token);
+        //                _logger.Info($"✓ R.V = {rv:F4} mm");
+        //            }
+        //            catch (Exception ex)
+        //            {
+        //                _logger.Error($"✗ 读取 R.V 失败：{ex.Message}", ex);
+        //            }
+
+        //            _logger.Info("=== 基础数据读取测试完成 ===");
+        //            ShowSuccess("基础数据读取测试完成，请查看日志");
+        //        }
+        //        catch (Exception ex)
+        //        {
+        //            _logger.Error("测试读取过程出错", ex);
+        //            ShowError($"测试失败：{ex.Message}");
+        //        }
+        //    }
+
+    #endregion
     }
 
     #region 扩展方法

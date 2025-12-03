@@ -23,6 +23,7 @@
             this.lblConnectionStatus = new AntdUI.Label();
             this.btnConnect = new AntdUI.Button();
             this.panelControl = new System.Windows.Forms.Panel();
+            this.btnTestRead = new AntdUI.Button();
             this.btnStopMeasure = new AntdUI.Button();
             this.btnStartMeasure = new AntdUI.Button();
             this.panelMeasureValue = new System.Windows.Forms.Panel();
@@ -71,7 +72,6 @@
             this.lblToleranceRange.Size = new System.Drawing.Size(400, 30);
             this.lblToleranceRange.TabIndex = 2;
             this.lblToleranceRange.Text = "允差范围：0.0000 ~ 0.0800 mm";
-            this.lblToleranceRange.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblSpecTitle
             // 
@@ -81,7 +81,6 @@
             this.lblSpecTitle.Size = new System.Drawing.Size(100, 30);
             this.lblSpecTitle.TabIndex = 1;
             this.lblSpecTitle.Text = "批头规格：";
-            this.lblSpecTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // selectBitSpec
             // 
@@ -112,7 +111,6 @@
             this.lblConnectionStatus.Size = new System.Drawing.Size(200, 30);
             this.lblConnectionStatus.TabIndex = 1;
             this.lblConnectionStatus.Text = "状态：○ 未连接";
-            this.lblConnectionStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // btnConnect
             // 
@@ -122,12 +120,12 @@
             this.btnConnect.Size = new System.Drawing.Size(200, 35);
             this.btnConnect.TabIndex = 0;
             this.btnConnect.Text = "连接传感器";
-            this.btnConnect.Type = AntdUI.TTypeMini.Default;
             this.btnConnect.Click += new System.EventHandler(this.btnConnect_Click);
             // 
             // panelControl
             // 
             this.panelControl.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(250)))), ((int)(((byte)(250)))), ((int)(((byte)(250)))));
+            this.panelControl.Controls.Add(this.btnTestRead);
             this.panelControl.Controls.Add(this.btnStopMeasure);
             this.panelControl.Controls.Add(this.btnStartMeasure);
             this.panelControl.Dock = System.Windows.Forms.DockStyle.Top;
@@ -136,6 +134,13 @@
             this.panelControl.Padding = new System.Windows.Forms.Padding(20, 10, 20, 10);
             this.panelControl.Size = new System.Drawing.Size(1040, 60);
             this.panelControl.TabIndex = 2;
+            // 
+            // btnTestRead
+            // 
+            this.btnTestRead.Location = new System.Drawing.Point(0, 0);
+            this.btnTestRead.Name = "btnTestRead";
+            this.btnTestRead.Size = new System.Drawing.Size(0, 0);
+            this.btnTestRead.TabIndex = 0;
             // 
             // btnStopMeasure
             // 
@@ -146,7 +151,6 @@
             this.btnStopMeasure.Size = new System.Drawing.Size(200, 35);
             this.btnStopMeasure.TabIndex = 1;
             this.btnStopMeasure.Text = "停止测量";
-            this.btnStopMeasure.Type = AntdUI.TTypeMini.Default;
             this.btnStopMeasure.Click += new System.EventHandler(this.btnStopMeasure_Click);
             // 
             // btnStartMeasure
@@ -188,7 +192,6 @@
             this.lblRunoutValue.Size = new System.Drawing.Size(300, 40);
             this.lblRunoutValue.TabIndex = 6;
             this.lblRunoutValue.Text = "0.0000 mm";
-            this.lblRunoutValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblRunoutTitle
             // 
@@ -198,7 +201,6 @@
             this.lblRunoutTitle.Size = new System.Drawing.Size(200, 40);
             this.lblRunoutTitle.TabIndex = 5;
             this.lblRunoutTitle.Text = "偏摆度 (P-P)：";
-            this.lblRunoutTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblMinValue
             // 
@@ -209,7 +211,6 @@
             this.lblMinValue.Size = new System.Drawing.Size(300, 35);
             this.lblMinValue.TabIndex = 4;
             this.lblMinValue.Text = "0.0000 mm";
-            this.lblMinValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblMinTitle
             // 
@@ -219,7 +220,6 @@
             this.lblMinTitle.Size = new System.Drawing.Size(200, 35);
             this.lblMinTitle.TabIndex = 3;
             this.lblMinTitle.Text = "谷值 (Min)：";
-            this.lblMinTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblMaxValue
             // 
@@ -230,7 +230,6 @@
             this.lblMaxValue.Size = new System.Drawing.Size(300, 35);
             this.lblMaxValue.TabIndex = 2;
             this.lblMaxValue.Text = "0.0000 mm";
-            this.lblMaxValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblMaxTitle
             // 
@@ -240,7 +239,6 @@
             this.lblMaxTitle.Size = new System.Drawing.Size(200, 35);
             this.lblMaxTitle.TabIndex = 1;
             this.lblMaxTitle.Text = "峰值 (Max)：";
-            this.lblMaxTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // lblMeasureTitle
             // 
@@ -251,7 +249,6 @@
             this.lblMeasureTitle.Size = new System.Drawing.Size(300, 30);
             this.lblMeasureTitle.TabIndex = 0;
             this.lblMeasureTitle.Text = "📊 测量值显示";
-            this.lblMeasureTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // panelResult
             // 
@@ -297,7 +294,6 @@
             this.lblResultTitle.Size = new System.Drawing.Size(300, 30);
             this.lblResultTitle.TabIndex = 0;
             this.lblResultTitle.Text = "📋 判定结果";
-            this.lblResultTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // panelActions
             // 
@@ -321,7 +317,6 @@
             this.btnExport.Size = new System.Drawing.Size(200, 35);
             this.btnExport.TabIndex = 2;
             this.btnExport.Text = "导出 CSV";
-            this.btnExport.Type = AntdUI.TTypeMini.Default;
             this.btnExport.Click += new System.EventHandler(this.btnExport_Click);
             // 
             // btnClear
@@ -332,7 +327,6 @@
             this.btnClear.Size = new System.Drawing.Size(200, 35);
             this.btnClear.TabIndex = 1;
             this.btnClear.Text = "清除";
-            this.btnClear.Type = AntdUI.TTypeMini.Default;
             this.btnClear.Click += new System.EventHandler(this.btnClear_Click);
             // 
             // btnSave
@@ -399,5 +393,6 @@
         private AntdUI.Button btnSave;
         private AntdUI.Button btnClear;
         private AntdUI.Button btnExport;
+        private AntdUI.Button btnTestRead;
     }
 }

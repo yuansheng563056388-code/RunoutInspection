@@ -11,20 +11,24 @@ namespace RunoutInspection.Services.Measurement
 {
     /// 偏摆度测量服务
     /// 负责管理测量流程、协调各层依赖、执行业务逻辑
+    /// 
+    /// 正确的 P-P 模式测量流程：
+    /// 1. Preparing: 写入 Data ID 30 = 1（复位/清峰谷）
+    /// 2. Measuring: 等待测量窗口（让螺丝旋转）
+    /// 3. Completed: 读取 Data ID 1（P.V.值，在 P-P 模式下即偏摆度）
     public class RunoutMeasurementService
     {
         #region 私有字段
 
-        //依赖注入
-        private readonly ISensorClient _sensorClient;//传感器通讯客户端
-        private readonly IMeasurementRepository _measurementRepo;//测量记录仓储
-        private readonly IBitSpecRepository _specRepo;//批头规格仓储
-        private readonly ILogger _logger;//日志记录器
+        // 依赖注入
+        private readonly ISensorClient _sensorClient;    // 传感器通讯客户端
+        private readonly IMeasurementRepository _measurementRepo; // 测量记录仓储
+        private readonly IBitSpecRepository _specRepo;   // 批头规格仓储
+        private readonly DeviceConfig _deviceConfig;     // 设备配置（含测量窗口时间）
+        private readonly ILogger _logger;                // 日志记录器
 
-        private MeasurementState _currentState;//当前测量状态
-        private RunoutMeasurement _lastResult;//最后一次测量结果
-
-        private const byte DEFAULT_DEVICE_ADDRESS = 1; // MT1 设备地址（默认为 1）
+        private MeasurementState _currentState;          // 当前测量状态
+        private RunoutMeasurement _lastResult;           // 最后一次测量结果
 
         #endregion
 
@@ -69,37 +73,47 @@ namespace RunoutInspection.Services.Measurement
             ISensorClient sensorClient,
             IMeasurementRepository measurementRepo,
             IBitSpecRepository specRepo,
+            DeviceConfig deviceConfig,
             ILogger logger)
         {
             _sensorClient = sensorClient ?? throw new ArgumentNullException(nameof(sensorClient));
             _measurementRepo = measurementRepo ?? throw new ArgumentNullException(nameof(measurementRepo));
             _specRepo = specRepo ?? throw new ArgumentNullException(nameof(specRepo));
+            _deviceConfig = deviceConfig ?? throw new ArgumentNullException(nameof(deviceConfig));
             _logger = logger;
 
             _currentState = MeasurementState.Idle;
 
-            _logger?.InfoFormat("RunoutMeasurementService 已创建，初始状态：{0}", _currentState);
+            _logger?.InfoFormat("RunoutMeasurementService 已创建，初始状态：{0}，测量窗口：{1}ms",
+                _currentState, _deviceConfig.MeasurementWindow);
         }
 
         #endregion
 
         #region 核心测量方法
 
-        /// 开始测量（异步）
+        /// <summary>
+        /// 开始测量（异步）- P-P 模式正确流程
+        /// 
+        /// 流程：
+        /// 1. Preparing: 复位（清峰谷值）
+        /// 2. Measuring: 等待测量窗口（螺丝旋转）
+        /// 3. Completed: 读取 P.V.（在 P-P 模式下即偏摆度）
+        /// </summary>
         /// <param name="specId">批头规格 ID</param>
         /// <param name="cancellationToken">取消令牌</param>
         /// <returns>测量结果对象，失败返回 null</returns>
-        /// <exception cref="InvalidOperationException">当前状态不允许测量或传感器未连接</exception>
-        /// <exception cref="ArgumentException">规格 ID 无效或规格未启用
-   
         public async Task<RunoutMeasurement> StartMeasurementAsync(
             int specId,
             CancellationToken cancellationToken = default)
         {
+            byte deviceAddr = _deviceConfig.MT1DeviceAddress;
+
             try
             {
-                _logger?.Begin("测量流程");
-                _logger?.InfoFormat("开始测量，规格 ID={0}", specId);
+                _logger?.Begin("测量流程（P-P模式）");
+                _logger?.InfoFormat("开始测量，规格ID={0}，设备地址={1}，测量窗口={2}ms",
+                    specId, deviceAddr, _deviceConfig.MeasurementWindow);
 
                 // ========== 步骤 1：前置验证（快速失败） ==========
 
@@ -141,45 +155,72 @@ namespace RunoutInspection.Services.Measurement
                 _logger?.InfoFormat("使用规格：{0}，允差范围：{1:F4}~{2:F4}mm",
                     spec.Name, spec.RunoutMin, spec.RunoutMax);
 
-                // ========== 步骤 2：状态切换 ==========
+                // ========== 步骤 2：Preparing 阶段 - 复位/清峰谷 ==========
 
-                ChangeState(MeasurementState.Measuring);
+                //ChangeState(MeasurementState.Preparing);
 
-                // ========== 步骤 3：读取传感器数据 ==========
+                //_logger?.Info("【Preparing】正在复位/清除峰谷值（Data ID 30 = 1）...");
 
-                _logger?.Info("正在读取传感器峰谷值...");
+                //try
+                //{
+                //    // 写入 Data ID 30 = 1，清除上次测量的峰谷值
+                //    await _sensorClient.TriggerResetAsync(deviceAddr, cancellationToken);
+                //    _logger?.Info("✓ 峰谷值已清除");
+                //}
+                //catch (Exception ex)
+                //{
+                //    _logger?.ErrorFormat(ex, "复位失败：{0}", ex.Message);
+                //    throw new InvalidOperationException("复位失败：" + ex.Message, ex);
+                //}
 
-                double peak, valley;
-
+                // （可选）检查设备错误状态
                 try
                 {
-                    (peak, valley) = await _sensorClient.ReadPeakValleyAsync(
-                        DEFAULT_DEVICE_ADDRESS,
-                        cancellationToken);
+                    ushort errorStatus = await _sensorClient.ReadErrorStatusAsync(deviceAddr, cancellationToken);
+                    if (errorStatus != 0)
+                    {
+                        _logger?.WarningFormat("⚠ 设备存在错误状态：0x{0:X4}，继续测量但结果可能不准确", errorStatus);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.ErrorFormat(ex, "读取传感器数据失败：{0}", ex.Message);
-                    throw new InvalidOperationException("传感器通讯失败：" + ex.Message, ex);
+                    _logger?.WarningFormat("读取错误状态失败（非致命）：{0}", ex.Message);
+                    // 不中断流程
                 }
 
-                _logger?.InfoFormat("读取成功，峰值={0:F4}mm，谷值={1:F4}mm", peak, valley);
+                // ========== 步骤 3：Measuring 阶段 - 等待测量窗口 ==========
 
-                // 3.1 数据验证
-                ValidateMeasurementData(peak, valley);
+                ChangeState(MeasurementState.Measuring);
 
-                // ========== 步骤 4：计算偏摆度 ==========
+                int windowMs = _deviceConfig.MeasurementWindow;
+                _logger?.InfoFormat("【Measuring】等待测量窗口 {0}ms（螺丝应在此期间旋转）...", windowMs);
 
-                double runout = peak - valley;
+                // 等待测量窗口，期间 MT1 自动跟踪峰值和谷值
+                await Task.Delay(windowMs, cancellationToken);
 
-                // 逻辑检查（冗余但安全）
-                if (runout < 0)
+                _logger?.Info("✓ 测量窗口结束");
+
+                // ========== 步骤 4：读取 P.V.（偏摆度） ==========
+
+                _logger?.Info("正在读取 P.V. 判断值（Data ID 1）...");
+
+                double runout;
+
+                try
                 {
-                    _logger?.ErrorFormat("计算错误：偏摆度为负值（{0:F4}mm）", runout);
-                    throw new InvalidOperationException("偏摆度计算异常");
+                    // 在 P-P 模式下，P.V. 值 = 峰值 - 谷值 = 偏摆度
+                    runout = await _sensorClient.ReadPVAsync(deviceAddr, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.ErrorFormat(ex, "读取 P.V. 失败：{0}", ex.Message);
+                    throw new InvalidOperationException("读取偏摆度失败：" + ex.Message, ex);
                 }
 
-                _logger?.InfoFormat("偏摆度={0:F4}mm", runout);
+                _logger?.InfoFormat("✓ P.V.（偏摆度）= {0:F4} mm", runout);
+
+                // 4.1 数据验证
+                ValidateRunoutValue(runout);
 
                 // ========== 步骤 5：判定 OK/NG ==========
 
@@ -199,9 +240,9 @@ namespace RunoutInspection.Services.Measurement
                     BitSpecId = spec.Id,
                     BitSpecName = spec.Name,
 
-                    // 测量数据
-                    PeakValue = peak,
-                    ValleyValue = valley,
+                    // 测量数据（P-P 模式下只有偏摆度，峰谷为 0）
+                    //PeakValue = 0,      // P-P 模式不单独读取峰值
+                    //ValleyValue = 0,    // P-P 模式不单独读取谷值
                     RunoutValue = runout,
 
                     // 允差信息（快照）
@@ -211,12 +252,12 @@ namespace RunoutInspection.Services.Measurement
                     // 判定结果
                     Result = result,
 
-                    // MT1 状态（阶段 1 暂不填充）
+                    // MT1 状态
                     Mt1OutputState = 0,
                     ErrorStatus = 0,
 
                     // 备注
-                    Remark = string.Empty
+                    Remark = "P-P模式测量"
                 };
 
                 _logger?.Debug("测量记录对象已创建");
@@ -251,14 +292,18 @@ namespace RunoutInspection.Services.Measurement
 
                 // ========== 步骤 9：自动重置状态 ==========
 
-                // 延时 2 秒后自动切换回 Idle（可选）
+                // 延时 2 秒后自动切换回 Idle
                 _ = Task.Run(async () =>
                 {
-                    await Task.Delay(2000, cancellationToken);
-                    if (CurrentState == MeasurementState.Completed)
+                    try
                     {
-                        ResetToIdle();
+                        await Task.Delay(2000, CancellationToken.None);
+                        if (CurrentState == MeasurementState.Completed)
+                        {
+                            ResetToIdle();
+                        }
                     }
+                    catch { /* 忽略 */ }
                 });
 
                 // ========== 步骤 10：返回结果 ==========
@@ -267,14 +312,14 @@ namespace RunoutInspection.Services.Measurement
             }
             catch (InvalidOperationException ex)
             {
-                // 业务规则异常（状态错误、传感器未连接、数据异常）
+                // 业务规则异常
                 _logger?.ErrorFormat(ex, "测量失败：{0}", ex.Message);
                 HandleMeasurementError(ex, "测量失败：" + ex.Message);
                 throw;
             }
             catch (ArgumentException ex)
             {
-                // 参数错误（规格不存在、规格未启用）
+                // 参数错误
                 _logger?.ErrorFormat(ex, "测量失败：{0}", ex.Message);
                 HandleMeasurementError(ex, "测量失败：" + ex.Message);
                 throw;
@@ -362,42 +407,37 @@ namespace RunoutInspection.Services.Measurement
             });
         }
 
-        /// 验证测量数据的有效性
-        private void ValidateMeasurementData(double peak, double valley)
+        /// <summary>
+        /// 验证偏摆度值的有效性（P-P 模式专用）
+        /// </summary>
+        /// <param name="runout">从 P.V. 读取的偏摆度值</param>
+        private void ValidateRunoutValue(double runout)
         {
-            // 1. 检查峰值 >= 谷值（物理规律）
-            if (peak < valley)
+            // 1. 偏摆度不能为负值（P-P 模式下，峰值 - 谷值 >= 0）
+            if (runout < 0)
             {
-                string error = $"传感器数据异常：峰值（{peak:F4}mm）< 谷值（{valley:F4}mm）";
+                string error = $"偏摆度数据异常：值为负（{runout:F4}mm），请检查设备模式是否为 P-P";
                 _logger?.ErrorFormat(error);
                 throw new InvalidOperationException(error);
             }
 
-            // 2. 检查数值在合理范围内（-10 ~ +10 mm）
-            if (!DataConverter.IsValidMeasurement(peak))
+            // 2. 检查数值在合理范围内（0 ~ 10 mm）
+            // 偏摆度是差值，正常不会超过传感器量程
+            if (runout > 10.0)
             {
-                string error = $"峰值超出量程：{peak:F4}mm（有效范围：-10~+10mm）";
+                string error = $"偏摆度超出量程：{runout:F4}mm（有效范围：0~10mm）";
                 _logger?.ErrorFormat(error);
                 throw new InvalidOperationException(error);
             }
 
-            if (!DataConverter.IsValidMeasurement(valley))
-            {
-                string error = $"谷值超出量程：{valley:F4}mm（有效范围：-10~+10mm）";
-                _logger?.ErrorFormat(error);
-                throw new InvalidOperationException(error);
-            }
-
-            // 3. 检查偏摆度是否异常（警告级别）
-            double runout = peak - valley;
-
+            // 3. 异常值警告（不中断流程）
             if (runout > 5.0)
             {
-                _logger?.WarningFormat("偏摆度异常大：{0:F4}mm（请检查传感器或工件）", runout);
+                _logger?.WarningFormat("⚠ 偏摆度异常大：{0:F4}mm（请检查传感器或工件）", runout);
             }
             else if (runout < 0.001)
             {
-                _logger?.WarningFormat("偏摆度异常小：{0:F4}mm（可能未旋转或传感器故障）", runout);
+                _logger?.WarningFormat("⚠ 偏摆度异常小：{0:F4}mm（可能未旋转或传感器故障）", runout);
             }
         }
 

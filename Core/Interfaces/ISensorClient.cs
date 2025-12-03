@@ -12,8 +12,15 @@ namespace RunoutInspection.Core.Interfaces
     {
         #region 连接管理
 
-        // 连接到OW-EN2模块
-        Task<bool> ConnectAsync(string ip, int port, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// 连接到OW-EN2模块
+        /// </summary>
+        /// <param name="ip">OW-EN2的IP地址</param>
+        /// <param name="port">OW-EN2的TCP端口</param>
+        /// <param name="timeoutMs">读写超时时间（毫秒），默认5000ms</param>
+        /// <param name="cancellationToken">取消令牌</param>
+        /// <returns>连接是否成功</returns>
+        Task<bool> ConnectAsync(string ip, int port, int timeoutMs = 5000, CancellationToken cancellationToken = default);
 
         // 从指定的OW-EN2模块断开连接
         Task<bool> DisconnectAsync(string ip, int port, CancellationToken cancellationToken = default);

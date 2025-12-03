@@ -32,7 +32,6 @@
 
         // 通信失败重试次数
         public int RetryCount { get; set; }
-
         // 重试延迟时间（毫秒）
         public int RetryDelay { get; set; }
 

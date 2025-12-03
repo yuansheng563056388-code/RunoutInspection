@@ -520,8 +520,8 @@ namespace RunoutInspection.UserControls
                     csv.AppendLine($"{measurement.Id}," +
                                    $"{measurement.MeasureTime:yyyy-MM-dd HH:mm:ss}," +
                                    $"{measurement.BitSpecName}," +
-                                   $"{measurement.PeakValue:F4}," +
-                                   $"{measurement.ValleyValue:F4}," +
+                                   //$"{measurement.PeakValue:F4}," +
+                                   //$"{measurement.ValleyValue:F4}," +
                                    $"{measurement.RunoutValue:F4}," +
                                    $"{measurement.RunoutMin:F4}," +
                                    $"{measurement.RunoutMax:F4}," +

@@ -145,6 +145,8 @@
     <Compile Include="Utils\Extensions\StringExtensions.cs" />
     <Compile Include="Utils\Logging\FileLogger.cs" />
     <Compile Include="Utils\Retry\RetryHelper.cs" />
+    <Content Include="IR起子偏摆度Debug1.txt" />
+    <Content Include="测试软件测得的数据.txt" />
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
@@ -160,6 +162,9 @@
     <EmbeddedResource Include="UI\MainForm.resx">
       <DependentUpon>MainForm.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="UserControls\MeasurementPanel.resx">
+      <DependentUpon>MeasurementPanel.cs</DependentUpon>
+    </EmbeddedResource>
     <None Include="Communication\README.md" />
     <None Include="modbustcp.md" />
     <None Include="MT1-Runout-DataMap.md" />
@@ -174,6 +179,7 @@
       <DependentUpon>Settings.settings</DependentUpon>
       <DesignTimeSharedInput>True</DesignTimeSharedInput>
     </Compile>
+    <None Include="连接错误上下文_.md" />
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
