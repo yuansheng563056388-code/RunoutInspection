@@ -12,8 +12,8 @@ namespace RunoutInspection.Services.Measurement
     /// 偏摆度测量服务
     /// 负责管理测量流程、协调各层依赖、执行业务逻辑
     /// 
-    /// 正确的 P-P 模式测量流程：
-    /// 1. Preparing: 写入 Data ID 30 = 1（复位/清峰谷）
+    /// 正确的 P-P 模式测量流程（LG-1000）：
+    /// 1. Preparing: 设置保持功能为 P-P 模式（Data ID 146 = 3）+ 执行复位（Data ID 88 = 1）
     /// 2. Measuring: 等待测量窗口（让螺丝旋转）
     /// 3. Completed: 读取 Data ID 1（P.V.值，在 P-P 模式下即偏摆度）
     public class RunoutMeasurementService
@@ -155,25 +155,39 @@ namespace RunoutInspection.Services.Measurement
                 _logger?.InfoFormat("使用规格：{0}，允差范围：{1:F4}~{2:F4}mm",
                     spec.Name, spec.RunoutMin, spec.RunoutMax);
 
-                // ========== 步骤 2：Preparing 阶段 - 复位/清峰谷 ==========
+                // ========== 步骤 2：Preparing 阶段 - 设置 P-P 模式并复位 ==========
 
-                //ChangeState(MeasurementState.Preparing);
+                ChangeState(MeasurementState.Preparing);
 
-                //_logger?.Info("【Preparing】正在复位/清除峰谷值（Data ID 30 = 1）...");
+                // 2.1 设置保持功能为 P-P 模式（LG-1000 Data ID 146 = 3）
+                _logger?.Info("【Preparing】正在设置保持功能为 P-P 模式（Data ID 146 = 3）...");
 
-                //try
-                //{
-                //    // 写入 Data ID 30 = 1，清除上次测量的峰谷值
-                //    await _sensorClient.TriggerResetAsync(deviceAddr, cancellationToken);
-                //    _logger?.Info("✓ 峰谷值已清除");
-                //}
-                //catch (Exception ex)
-                //{
-                //    _logger?.ErrorFormat(ex, "复位失败：{0}", ex.Message);
-                //    throw new InvalidOperationException("复位失败：" + ex.Message, ex);
-                //}
+                try
+                {
+                    await _sensorClient.SetPPModeAsync(deviceAddr, cancellationToken);
+                    _logger?.Info("✓ P-P 模式设置成功");
+                }
+                catch (Exception ex)
+                {
+                    _logger?.ErrorFormat(ex, "设置 P-P 模式失败：{0}", ex.Message);
+                    throw new InvalidOperationException("设置保持功能失败：" + ex.Message, ex);
+                }
 
-                // （可选）检查设备错误状态
+                // 2.2 执行复位（清除峰谷保持值，LG-1000 Data ID 88 = 1）
+                _logger?.Info("【Preparing】正在执行复位（清峰谷值，Data ID 88 = 1）...");
+
+                try
+                {
+                    await _sensorClient.TriggerResetAsync(deviceAddr, cancellationToken);
+                    _logger?.Info("✓ 复位成功，峰谷值已清除");
+                }
+                catch (Exception ex)
+                {
+                    _logger?.ErrorFormat(ex, "执行复位失败：{0}", ex.Message);
+                    throw new InvalidOperationException("执行复位失败：" + ex.Message, ex);
+                }
+
+                // 2.3（可选）检查设备错误状态
                 try
                 {
                     ushort errorStatus = await _sensorClient.ReadErrorStatusAsync(deviceAddr, cancellationToken);

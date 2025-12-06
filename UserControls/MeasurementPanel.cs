@@ -211,6 +211,19 @@ namespace RunoutInspection.UserControls
                     _logger.Info($"传感器连接成功：{_deviceConfig.IP}:{_deviceConfig.Port}");
                     ShowSuccess("传感器连接成功");
                     btnStartMeasure.Enabled = true;
+
+                    // 如果配置启用了自动重连，则启动自动重连监控
+                    if (_deviceConfig.AutoReconnect)
+                    {
+                        _sensorClient.StartAutoReconnect(
+                            _deviceConfig.IP,
+                            _deviceConfig.Port,
+                            _deviceConfig.ReadTimeout,
+                            _deviceConfig.ReconnectInterval,
+                            _deviceConfig.MaxReconnectAttempts
+                        );
+                        _logger.Info("自动重连监控已启动");
+                    }
                 }
                 else
                 {
@@ -647,145 +660,10 @@ namespace RunoutInspection.UserControls
 
         #endregion
 
-        # region 测试读取基础数据
-        /// 测试读取基础数据（验证通讯）
-        //    private async void btnTestRead_Click(object sender, EventArgs e)
-        //    {
-        //        try
-        //        {
-        //            // 检查连接
-        //            if (!_sensorClient.IsConnected)
-        //            {
-        //                ShowWarning("传感器未连接，请先连接传感器");
-        //                return;
-        //            }
+        #region 测试读取基础数据
 
-        //            _logger.Info("=== 开始测试读取基础数据 ===");
-        //            ShowInfo("开始测试读取...");
-
-        //            // 设备地址（从配置读取）
-        //            byte deviceAddr = (byte)_deviceConfig.MT1DeviceAddress;
-
-        //            // ========== 测试1：读取 P.V（数据编号1，最基础的测量值） ==========
-        //            _logger.Info("测试1：读取 P.V（数据编号1）...");
-        //            try
-        //            {
-        //                double pv = await _sensorClient.ReadPVAsync(deviceAddr, _cts.Token);
-        //                _logger.Info($"✓ P.V = {pv:F4} mm");
-        //            }
-        //            catch (Exception ex)
-        //            {
-        //                _logger.Error($"✗ 读取 P.V 失败：{ex.Message}", ex);
-        //                ShowError($"读取 P.V 失败：{ex.Message}");
-        //                return;  // P.V 都读不到，后续就不用测试了
-        //            }
-
-        //            await Task.Delay(200);  // 给设备喘息时间
-
-        //            // ========== 测试2：读取控制输出状态（数据编号11） ==========
-        //            _logger.Info("测试2：读取控制输出状态（数据编号11）...");
-        //            try
-        //            {
-        //                var outputState = await _sensorClient.ReadOutputStateAsync(deviceAddr, _cts.Token);
-        //                _logger.Info($"✓ 控制输出状态 = {outputState} ({(int)outputState})");
-
-        //                string outputDesc;
-        //                switch (outputState)
-        //                {
-        //                    case ControlOutputState.AllOff:
-        //                        outputDesc = "所有输出关闭";
-        //                        break;
-        //                    case ControlOutputState.HighOn:
-        //                        outputDesc = "HIGH输出";
-        //                        break;
-        //                    case ControlOutputState.GoOn:
-        //                        outputDesc = "GO输出（OK）";
-        //                        break;
-        //                    case ControlOutputState.LowOn:
-        //                        outputDesc = "LOW输出";
-        //                        break;
-        //                    case ControlOutputState.ErrorOn:
-        //                        outputDesc = "错误输出";
-        //                        break;
-        //                    case ControlOutputState.HhOn:
-        //                        outputDesc = "HH输出";
-        //                        break;
-        //                    case ControlOutputState.LlOn:
-        //                        outputDesc = "LL输出";
-        //                        break;
-        //                    default:
-        //                        outputDesc = "未知状态";
-        //                        break;
-        //                }
-        //                _logger.Info($"  含义：{outputDesc}");
-        //            }
-        //            catch (Exception ex)
-        //            {
-        //                _logger.Error($"✗ 读取控制输出失败：{ex.Message}", ex);
-        //            }
-
-        //            await Task.Delay(200);
-
-        //            // ========== 测试3：读取错误状态（数据编号12） ==========
-        //            _logger.Info("测试3：读取错误状态（数据编号12）...");
-        //            try
-        //            {
-        //                ushort errorStatus = await _sensorClient.ReadErrorStatusAsync(deviceAddr, _cts.Token);
-        //                _logger.Info($"✓ 错误状态 = 0x{errorStatus:X4} ({errorStatus})");
-
-        //                if (errorStatus == 0)
-        //                {
-        //                    _logger.Info("  ✓ 无错误");
-        //                }
-        //                else
-        //                {
-        //                    _logger.Warning("  ⚠ 检测到错误，错误位：");
-        //                    // 解析错误位
-        //                    if ((errorStatus & 0x0001) != 0) _logger.Warning("    - bit0: 过流错误（ErC）");
-        //                    if ((errorStatus & 0x0002) != 0) _logger.Warning("    - bit1: 传感器头错误（ErH）");
-        //                    if ((errorStatus & 0x0004) != 0) _logger.Warning("    - bit2: 头系统错误（ErH.sys）");
-        //                    if ((errorStatus & 0x0008) != 0) _logger.Warning("    - bit3: EEPROM错误（ErE）");
-        //                    if ((errorStatus & 0x0010) != 0) _logger.Warning("    - bit4: 堵塞检测错误（Er.chk）");
-        //                    if ((errorStatus & 0x0020) != 0) _logger.Warning("    - bit5: 自定时延时错误（Er.dLY）");
-        //                    if ((errorStatus & 0x0040) != 0) _logger.Warning("    - bit6: 单元台数错误（Er.unt）");
-        //                    if ((errorStatus & 0x0080) != 0) _logger.Warning("    - bit7: 通信错误（Er.con）");
-        //                    if ((errorStatus & 0x0100) != 0) _logger.Warning("    - bit8: 运算错误（Er.CAL）");
-        //                    if ((errorStatus & 0x0200) != 0) _logger.Warning("    - bit9: 运算专用模式错误");
-        //                    if ((errorStatus & 0x0400) != 0) _logger.Warning("    - bit10: ALL.GO输出错误");
-        //                    if ((errorStatus & 0x0800) != 0) _logger.Warning("    - bit11: 模拟量输出错误（ErA）");
-        //                }
-        //            }
-        //            catch (Exception ex)
-        //            {
-        //                _logger.Error($"✗ 读取错误状态失败：{ex.Message}", ex);
-        //            }
-
-        //            await Task.Delay(200);
-
-        //            // ========== 测试4：读取 R.V（数据编号3，原始值） ==========
-        //            _logger.Info("测试4：读取 R.V（数据编号3）...");
-        //            try
-        //            {
-        //                double rv = await _sensorClient.ReadRVAsync(deviceAddr, _cts.Token);
-        //                _logger.Info($"✓ R.V = {rv:F4} mm");
-        //            }
-        //            catch (Exception ex)
-        //            {
-        //                _logger.Error($"✗ 读取 R.V 失败：{ex.Message}", ex);
-        //            }
-
-        //            _logger.Info("=== 基础数据读取测试完成 ===");
-        //            ShowSuccess("基础数据读取测试完成，请查看日志");
-        //        }
-        //        catch (Exception ex)
-        //        {
-        //            _logger.Error("测试读取过程出错", ex);
-        //            ShowError($"测试失败：{ex.Message}");
-        //        }
-        //    }
-
-    #endregion
-    }
+        #endregion
+ }
 
     #region 扩展方法
 

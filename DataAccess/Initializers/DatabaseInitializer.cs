@@ -3,6 +3,7 @@ using System.Data.SQLite;
 using System.IO;
 using RunoutInspection.Core.Interfaces;
 using RunoutInspection.DataAccess.Sql;
+using RunoutInspection.DataAccess.Sql.Migrations;
 using RunoutInspection.Utils.Extensions;
 
 namespace RunoutInspection.DataAccess.Initializers
@@ -102,7 +103,10 @@ namespace RunoutInspection.DataAccess.Initializers
                     InsertSampleSpecs();
                 }
 
-                // 6. 显示数据库信息
+                // 6. 执行数据库迁移（如果需要）
+                ExecuteMigrations();
+
+                // 7. 显示数据库信息
                 int version = GetDatabaseVersion();
                 _logger?.InfoFormat("数据库版本：{0}", version);
 
@@ -479,6 +483,122 @@ namespace RunoutInspection.DataAccess.Initializers
             catch (SQLiteException ex)
             {
                 _logger?.WarningFormat("插入示例规格失败：{0}（可能已存在）", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 执行数据库迁移
+        /// 检查当前版本并执行必要的迁移脚本
+        /// </summary>
+        private void ExecuteMigrations()
+        {
+            try
+            {
+                int currentVersion = GetDatabaseVersion();
+                _logger?.InfoFormat("当前数据库版本：{0}，检查是否需要迁移...", currentVersion);
+
+                // V1 -> V2 迁移
+                if (currentVersion < Migration_V2.TargetVersion)
+                {
+                    ExecuteMigrationV2();
+                }
+
+                // 未来可以在这里添加更多迁移
+                // if (currentVersion < Migration_V3.TargetVersion) { ExecuteMigrationV3(); }
+            }
+            catch (Exception ex)
+            {
+                _logger?.ErrorFormat(ex, "执行数据库迁移失败：{0}", ex.Message);
+                throw new InvalidOperationException("数据库迁移失败", ex);
+            }
+        }
+
+        /// <summary>
+        /// 执行 V2 迁移：添加设备状态追溯字段
+        /// </summary>
+        private void ExecuteMigrationV2()
+        {
+            try
+            {
+                _logger?.Begin("数据库迁移 V2");
+                _logger?.Info(Migration_V2.Description);
+
+                // 先检查是否需要迁移（Mt1OutputState 列是否存在）
+                if (IsMigrationV2Applied())
+                {
+                    _logger?.Info("V2 迁移已应用，跳过");
+                    return;
+                }
+
+                // 备份数据库
+                string backupPath = BackupDatabase();
+                if (!string.IsNullOrEmpty(backupPath))
+                {
+                    _logger?.InfoFormat("迁移前已备份数据库：{0}", backupPath);
+                }
+
+                using (var connection = new SQLiteConnection(_connectionString))
+                {
+                    connection.Open();
+
+                    // 使用事务执行迁移
+                    using (var transaction = connection.BeginTransaction())
+                    {
+                        try
+                        {
+                            _logger?.Info("执行 V2 迁移脚本...");
+
+                            // 执行迁移脚本
+                            using (var command = new SQLiteCommand(Migration_V2.MigrationScript, connection, transaction))
+                            {
+                                command.CommandTimeout = 120; // 迁移可能需要较长时间
+                                command.ExecuteNonQuery();
+                            }
+
+                            transaction.Commit();
+                            _logger?.Success("数据库迁移 V2", "迁移成功完成");
+                        }
+                        catch (Exception ex)
+                        {
+                            transaction.Rollback();
+                            _logger?.ErrorFormat(ex, "V2 迁移执行失败，已回滚：{0}", ex.Message);
+                            throw;
+                        }
+                    }
+                }
+
+                _logger?.Complete("数据库迁移 V2");
+            }
+            catch (Exception ex)
+            {
+                _logger?.Exception(ex, "数据库迁移 V2");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 检查 V2 迁移是否已应用
+        /// </summary>
+        private bool IsMigrationV2Applied()
+        {
+            try
+            {
+                using (var connection = new SQLiteConnection(_connectionString))
+                {
+                    connection.Open();
+
+                    // 检查 Mt1OutputState 列是否存在
+                    using (var command = new SQLiteCommand(Migration_V2.CheckMigrationNeeded, connection))
+                    {
+                        var result = command.ExecuteScalar();
+                        int count = Convert.ToInt32(result);
+                        return count > 0; // 如果列存在，说明已迁移
+                    }
+                }
+            }
+            catch
+            {
+                return false;
             }
         }
 

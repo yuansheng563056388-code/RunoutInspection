@@ -6,13 +6,13 @@ using Newtonsoft.Json.Linq;
 using RunoutInspection.Core.Entities;
 using RunoutInspection.Core.Interfaces;
 
-namespace RunoutInspection.Utils.Configuration
+namespace RunoutInspection.Services.Configuration
 {
     /// <summary>
-    /// 配置管理器
+    /// 系统配置服务
     /// 负责读写appsettings.json配置文件
     /// </summary>
-    public class ConfigManager
+    public class SystemConfigService
     {
         #region 字段与属性
 
@@ -45,7 +45,7 @@ namespace RunoutInspection.Utils.Configuration
         /// </summary>
         /// <param name="configFilePath">配置文件路径，默认为程序目录下的appsettings.json</param>
         /// <param name="logger">日志记录器（可选）</param>
-        public ConfigManager(string configFilePath = null, ILogger logger = null)
+        public SystemConfigService(string configFilePath = null, ILogger logger = null)
         {
             // 如果未指定配置文件路径，使用程序目录下的appsettings.json
             _configFilePath = configFilePath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
@@ -101,7 +101,12 @@ namespace RunoutInspection.Utils.Configuration
 
                             // 测量参数
                             MeasurementWindow = measurementSection["Window"]?.ToObject<int>() ?? 3000,
-                            SamplingInterval = measurementSection["SamplingInterval"]?.ToObject<int>() ?? 100
+                            SamplingInterval = measurementSection["SamplingInterval"]?.ToObject<int>() ?? 100,
+
+                            // 自动重连参数
+                            AutoReconnect = deviceSection["AutoReconnect"]?.ToObject<bool>() ?? true,
+                            ReconnectInterval = deviceSection["ReconnectInterval"]?.ToObject<int>() ?? 5000,
+                            MaxReconnectAttempts = deviceSection["MaxReconnectAttempts"]?.ToObject<int>() ?? 0
                         };
 
                         _logger?.Debug($"已加载设备配置: {config}");
@@ -148,6 +153,9 @@ namespace RunoutInspection.Utils.Configuration
                         _configCache["Device"]["ReadTimeout"] = config.ReadTimeout;
                         _configCache["Device"]["RetryCount"] = config.RetryCount;
                         _configCache["Device"]["RetryDelay"] = config.RetryDelay;
+                        _configCache["Device"]["AutoReconnect"] = config.AutoReconnect;
+                        _configCache["Device"]["ReconnectInterval"] = config.ReconnectInterval;
+                        _configCache["Device"]["MaxReconnectAttempts"] = config.MaxReconnectAttempts;
 
                         // 更新Measurement部分
                         if (_configCache["Measurement"] == null)
@@ -322,7 +330,7 @@ namespace RunoutInspection.Utils.Configuration
         public async Task<LogLevel> GetLogLevelAsync()
         {
             string levelText = await GetValueAsync("RunoutLogging.Level", "Info");
-            
+
             // 字符串转枚举
             if (Enum.TryParse<LogLevel>(levelText, true, out LogLevel level))
             {
@@ -390,7 +398,10 @@ namespace RunoutInspection.Utils.Configuration
                         ["ConnectionTimeout"] = 5000,
                         ["ReadTimeout"] = 3000,
                         ["RetryCount"] = 3,
-                        ["RetryDelay"] = 500
+                        ["RetryDelay"] = 500,
+                        ["AutoReconnect"] = true,
+                        ["ReconnectInterval"] = 5000,
+                        ["MaxReconnectAttempts"] = 0
                     },
                     ["Measurement"] = new JObject
                     {

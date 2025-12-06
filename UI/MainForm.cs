@@ -8,7 +8,7 @@ using RunoutInspection.Core.Enums;
 using RunoutInspection.Core.Interfaces;
 using RunoutInspection.Services.Measurement;
 using RunoutInspection.UserControls;
-using RunoutInspection.Utils.Configuration;
+using RunoutInspection.Services.Configuration;
 
 namespace RunoutInspection.UI
 {
@@ -26,7 +26,7 @@ namespace RunoutInspection.UI
         private readonly ISensorClient _sensorClient;
         private readonly ILogger _logger;
         private readonly DeviceConfig _deviceConfig;
-        private readonly ConfigManager _configManager;
+        private readonly SystemConfigService _configService;
 
         private UserControl _currentPanel;  // 当前显示的子面板
         private CancellationTokenSource _cts;
@@ -45,7 +45,7 @@ namespace RunoutInspection.UI
             IConfigRepository configRepo,
             ISensorClient sensorClient,
             DeviceConfig deviceConfig,
-            ConfigManager configManager,
+            SystemConfigService configService,
             ILogger logger)
         {
             _measurementService = measurementService ?? throw new ArgumentNullException(nameof(measurementService));
@@ -54,7 +54,7 @@ namespace RunoutInspection.UI
             _configRepo = configRepo ?? throw new ArgumentNullException(nameof(configRepo));
             _sensorClient = sensorClient ?? throw new ArgumentNullException(nameof(sensorClient));
             _deviceConfig = deviceConfig ?? throw new ArgumentNullException(nameof(deviceConfig));
-            _configManager = configManager ?? throw new ArgumentNullException(nameof(configManager));
+            _configService = configService ?? throw new ArgumentNullException(nameof(configService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
             _cts = new CancellationTokenSource();
@@ -191,7 +191,7 @@ namespace RunoutInspection.UI
                 var panel = new SystemSettingsPanel(
                     _sensorClient,
                     _logger,
-                    _configManager
+                    _configService
                 );
                 return panel;
             });

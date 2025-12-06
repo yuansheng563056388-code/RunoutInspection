@@ -7,11 +7,11 @@ using System.Windows.Forms;
 using RunoutInspection.Communication.Devices;
 using RunoutInspection.Core.Entities;
 using RunoutInspection.Core.Interfaces;
+using RunoutInspection.DataAccess.Initializers;
 using RunoutInspection.DataAccess.Repositories;
-using RunoutInspection.DataAccess.Sql;
 using RunoutInspection.Services.Measurement;
 using RunoutInspection.UI;
-using RunoutInspection.Utils.Configuration;
+using RunoutInspection.Services.Configuration;
 using RunoutInspection.Utils.Logging;
 
 namespace RunoutInspection
@@ -29,9 +29,9 @@ namespace RunoutInspection
         public static ILogger Logger { get; private set; }
 
         /// <summary>
-        /// 全局配置管理器
+        /// 全局配置服务
         /// </summary>
-        public static ConfigManager ConfigManager { get; private set; }
+        public static SystemConfigService ConfigService { get; private set; }
 
         #endregion
 
@@ -70,10 +70,10 @@ namespace RunoutInspection
                     initResult.MeasurementService,
                     initResult.BitSpecRepository,
                     initResult.MeasurementRepository,
-                    new SqliteConfigRepository(ConfigManager.GetDatabasePathAsync().GetAwaiter().GetResult(), Logger),
+                    new SqliteConfigRepository(ConfigService.GetDatabasePathAsync().GetAwaiter().GetResult(), Logger),
                     initResult.SensorClient,
                     initResult.DeviceConfig,
-                    ConfigManager,
+                    ConfigService,
                     Logger
                 );
 
@@ -110,17 +110,17 @@ namespace RunoutInspection
             try
             {
                 // ==============================
-                // 步骤 1：配置管理器初始化
+                // 步骤 1：配置服务初始化
                 // ==============================
-                ConfigManager = new ConfigManager(); // 默认使用 appsettings.json
-                result.AddStep("配置管理器创建成功");
+                ConfigService = new SystemConfigService(); // 默认使用 appsettings.json
+                result.AddStep("配置服务创建成功");
 
                 // ==============================
                 // 步骤 2：日志系统初始化
                 // ==============================
-                var logDirectory = ConfigManager.GetLogDirectoryAsync().GetAwaiter().GetResult();
-                var logLevel = ConfigManager.GetLogLevelAsync().GetAwaiter().GetResult();
-                var maxLogFileDays = ConfigManager.GetMaxLogFileDaysAsync().GetAwaiter().GetResult();
+                var logDirectory = ConfigService.GetLogDirectoryAsync().GetAwaiter().GetResult();
+                var logLevel = ConfigService.GetLogLevelAsync().GetAwaiter().GetResult();
+                var maxLogFileDays = ConfigService.GetMaxLogFileDaysAsync().GetAwaiter().GetResult();
                 
                 // 确保日志目录存在
                 if (!Directory.Exists(logDirectory))
@@ -143,7 +143,7 @@ namespace RunoutInspection
                 // ==============================
                 // 步骤 3：数据库初始化
                 // ==============================
-                var dbPath = ConfigManager.GetDatabasePathAsync().GetAwaiter().GetResult();
+                var dbPath = ConfigService.GetDatabasePathAsync().GetAwaiter().GetResult();
                 Logger.Info($"数据库路径: {dbPath}");
 
                 // 确保数据库目录存在
@@ -157,18 +157,14 @@ namespace RunoutInspection
                 // 构建连接字符串
                 var connectionString = $"Data Source={dbPath};Version=3;";
 
-                // 创建数据库并初始化表结构
-                using (var connection = new SQLiteConnection(connectionString))
+                // 使用 DatabaseInitializer 初始化数据库（支持自动迁移）
+                var dbInitializer = new DatabaseInitializer(connectionString, Logger);
+                if (!dbInitializer.Initialize(insertDefaultConfig: false, insertSampleSpecs: false))
                 {
-                    connection.Open();
-                    using (var command = new SQLiteCommand(CreateTables.AllTables, connection))
-                    {
-                        command.ExecuteNonQuery();
-                    }
-                    Logger.Info("数据库表结构创建/验证成功");
+                    throw new InvalidOperationException("数据库初始化失败");
                 }
 
-                result.AddStep("数据库初始化成功");
+                result.AddStep("数据库初始化成功（含迁移检查）");
 
                 // ==============================
                 // 步骤 4：插入默认数据
@@ -223,7 +219,7 @@ namespace RunoutInspection
                 // ==============================
                 // 步骤 6：创建 Communication 层
                 // ==============================
-                var deviceConfig = ConfigManager.LoadDeviceConfigAsync().GetAwaiter().GetResult();
+                var deviceConfig = ConfigService.LoadDeviceConfigAsync().GetAwaiter().GetResult();
                 Logger.Info($"设备配置: IP={deviceConfig.IP}, Port={deviceConfig.Port}, UnitId={deviceConfig.UnitId}");
 
                 var sensorClient = new MT1SensorClient(deviceConfig.UnitId, Logger);

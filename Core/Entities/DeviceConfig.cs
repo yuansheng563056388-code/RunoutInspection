@@ -17,7 +17,7 @@
         // OW-EN2通讯模块的Unit ID（Modbus从站地址）
         public byte UnitId { get; set; }
 
-        // MT1设备地址（用于计算寄存器地址的高字节）
+        // 设备地址（用于计算寄存器地址的高字节）
         public byte MT1DeviceAddress { get; set; }
 
         #endregion
@@ -39,7 +39,6 @@
 
         #region 测量参数
 
-
         // 测量窗口时长（毫秒）
         // P-P模式下等待峰谷值稳定的时间
         public int MeasurementWindow { get; set; }
@@ -49,11 +48,24 @@
 
         #endregion
 
+        #region 自动重连配置
+
+        //是否启用自动重连
+        public bool AutoReconnect { get; set; }
+
+        //重连间隔（毫秒）
+        public int ReconnectInterval { get; set; }
+
+        //最大重连次数（0 = 无限重试）
+        public int MaxReconnectAttempts { get; set; }
+
+        #endregion
+
         // 构造函数（设置默认值）
         public DeviceConfig()
         {
             // 网络配置默认值
-            IP = "192.168.1.100";
+            IP = "192.168.2.99";
             Port = 64000;
             UnitId = 1;
             MT1DeviceAddress = 1;
@@ -67,6 +79,11 @@
             // 测量参数默认值
             MeasurementWindow = 3000;
             SamplingInterval = 100;
+
+            // 自动重连默认值
+            AutoReconnect = true;
+            ReconnectInterval = 5000;      // 5秒重试一次
+            MaxReconnectAttempts = 0;      // 无限重试
         }
 
         // 验证配置是否有效

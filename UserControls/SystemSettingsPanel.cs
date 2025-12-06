@@ -3,7 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using RunoutInspection.Core.Interfaces;
-using RunoutInspection.Utils.Configuration;
+using RunoutInspection.Services.Configuration;
 
 namespace RunoutInspection.UserControls
 {
@@ -16,7 +16,15 @@ namespace RunoutInspection.UserControls
 
         private readonly ISensorClient _sensorClient;
         private readonly ILogger _logger;
-        private readonly ConfigManager _configManager;
+        private readonly SystemConfigService _configService;
+
+        // 自动重连配置控件（动态创建）
+        private System.Windows.Forms.GroupBox groupAutoReconnect;
+        private System.Windows.Forms.CheckBox chkAutoReconnect;
+        private System.Windows.Forms.Label lblReconnectInterval;
+        private System.Windows.Forms.TextBox txtReconnectInterval;
+        private System.Windows.Forms.Label lblMaxReconnectAttempts;
+        private System.Windows.Forms.TextBox txtMaxReconnectAttempts;
 
         #endregion
 
@@ -28,11 +36,11 @@ namespace RunoutInspection.UserControls
         public SystemSettingsPanel(
             ISensorClient sensorClient,
             ILogger logger,
-            ConfigManager configManager)
+            SystemConfigService configService)
         {
             _sensorClient = sensorClient ?? throw new ArgumentNullException(nameof(sensorClient));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _configManager = configManager ?? throw new ArgumentNullException(nameof(configManager));
+            _configService = configService ?? throw new ArgumentNullException(nameof(configService));
 
             InitializeComponent();
         }
@@ -47,6 +55,9 @@ namespace RunoutInspection.UserControls
             {
                 _logger.Info("系统设置面板加载中...");
 
+                // 动态创建自动重连配置控件
+                CreateAutoReconnectControls();
+
                 // 加载当前配置
                 await LoadConfigAsync();
 
@@ -57,6 +68,89 @@ namespace RunoutInspection.UserControls
                 _logger.Error("系统设置面板加载失败", ex);
                 ShowError($"面板加载失败：{ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 动态创建自动重连配置控件
+        /// </summary>
+        private void CreateAutoReconnectControls()
+        {
+            // 创建分组框
+            groupAutoReconnect = new System.Windows.Forms.GroupBox
+            {
+                Text = "自动重连配置",
+                Font = new System.Drawing.Font("微软雅黑", 10F, System.Drawing.FontStyle.Bold),
+                Location = new System.Drawing.Point(30, 320),
+                Size = new System.Drawing.Size(480, 120),
+                Padding = new System.Windows.Forms.Padding(15)
+            };
+
+            // 启用自动重连复选框
+            chkAutoReconnect = new System.Windows.Forms.CheckBox
+            {
+                Text = "启用自动重连",
+                Font = new System.Drawing.Font("微软雅黑", 9F),
+                Location = new System.Drawing.Point(20, 30),
+                Size = new System.Drawing.Size(150, 25),
+                Checked = true
+            };
+
+            // 重连间隔标签
+            lblReconnectInterval = new System.Windows.Forms.Label
+            {
+                Text = "重连间隔(毫秒)：",
+                Font = new System.Drawing.Font("微软雅黑", 9F),
+                Location = new System.Drawing.Point(20, 60),
+                AutoSize = true
+            };
+
+            // 重连间隔输入框
+            txtReconnectInterval = new System.Windows.Forms.TextBox
+            {
+                Font = new System.Drawing.Font("微软雅黑", 9F),
+                Location = new System.Drawing.Point(140, 57),
+                Size = new System.Drawing.Size(100, 23),
+                Text = "5000"
+            };
+
+            // 最大重连次数标签
+            lblMaxReconnectAttempts = new System.Windows.Forms.Label
+            {
+                Text = "最大重连次数：",
+                Font = new System.Drawing.Font("微软雅黑", 9F),
+                Location = new System.Drawing.Point(260, 60),
+                AutoSize = true
+            };
+
+            // 最大重连次数输入框（提示 0 = 无限）
+            txtMaxReconnectAttempts = new System.Windows.Forms.TextBox
+            {
+                Font = new System.Drawing.Font("微软雅黑", 9F),
+                Location = new System.Drawing.Point(380, 57),
+                Size = new System.Drawing.Size(80, 23),
+                Text = "0"
+            };
+
+            // 提示标签
+            var lblHint = new System.Windows.Forms.Label
+            {
+                Text = "（0 = 无限重试）",
+                Font = new System.Drawing.Font("微软雅黑", 8F),
+                ForeColor = System.Drawing.Color.Gray,
+                Location = new System.Drawing.Point(380, 82),
+                AutoSize = true
+            };
+
+            // 添加控件到分组框
+            groupAutoReconnect.Controls.Add(chkAutoReconnect);
+            groupAutoReconnect.Controls.Add(lblReconnectInterval);
+            groupAutoReconnect.Controls.Add(txtReconnectInterval);
+            groupAutoReconnect.Controls.Add(lblMaxReconnectAttempts);
+            groupAutoReconnect.Controls.Add(txtMaxReconnectAttempts);
+            groupAutoReconnect.Controls.Add(lblHint);
+
+            // 添加分组框到内容面板
+            panelContent.Controls.Add(groupAutoReconnect);
         }
 
         #endregion
@@ -71,7 +165,7 @@ namespace RunoutInspection.UserControls
             try
             {
                 // 加载设备配置
-                var deviceConfig = await _configManager.LoadDeviceConfigAsync();
+                var deviceConfig = await _configService.LoadDeviceConfigAsync();
                 txtIP.Text = deviceConfig.IP;
                 txtPort.Text = deviceConfig.Port.ToString();
                 txtUnitId.Text = deviceConfig.UnitId.ToString();
@@ -80,18 +174,23 @@ namespace RunoutInspection.UserControls
                 txtRetryCount.Text = deviceConfig.RetryCount.ToString();
                 txtRetryDelay.Text = deviceConfig.RetryDelay.ToString();
 
+                // 加载自动重连配置
+                chkAutoReconnect.Checked = deviceConfig.AutoReconnect;
+                txtReconnectInterval.Text = deviceConfig.ReconnectInterval.ToString();
+                txtMaxReconnectAttempts.Text = deviceConfig.MaxReconnectAttempts.ToString();
+
                 // 加载测量参数
-                txtMeasureWindow.Text = (await _configManager.GetMeasurementWindowAsync()).ToString();
-                txtSamplingInterval.Text = (await _configManager.GetSamplingIntervalAsync()).ToString();
+                txtMeasureWindow.Text = (await _configService.GetMeasurementWindowAsync()).ToString();
+                txtSamplingInterval.Text = (await _configService.GetSamplingIntervalAsync()).ToString();
 
                 // 加载日志配置
-                var logLevel = await _configManager.GetLogLevelAsync();
+                var logLevel = await _configService.GetLogLevelAsync();
                 cmbLogLevel.SelectedItem = logLevel;
-                txtLogDirectory.Text = await _configManager.GetLogDirectoryAsync();
-                txtMaxLogFileDays.Text = (await _configManager.GetMaxLogFileDaysAsync()).ToString();
+                txtLogDirectory.Text = await _configService.GetLogDirectoryAsync();
+                txtMaxLogFileDays.Text = (await _configService.GetMaxLogFileDaysAsync()).ToString();
 
                 // 加载数据库配置
-                txtDatabasePath.Text = await _configManager.GetDatabasePathAsync();
+                txtDatabasePath.Text = await _configService.GetDatabasePathAsync();
 
                 _logger.Info("配置加载完成");
             }
@@ -263,7 +362,7 @@ namespace RunoutInspection.UserControls
         private async Task SaveConfigAsync()
         {
             // 注意：这里需要直接修改 appsettings.json 文件
-            // 由于 ConfigManager 没有提供保存方法，我们需要读取 JSON 并修改
+            // 由于 SystemConfigService 已提供保存方法，后续可以直接调用
 
             var configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
             
@@ -294,6 +393,11 @@ namespace RunoutInspection.UserControls
             config["Device"]["ReadTimeout"] = int.Parse(txtReadTimeout.Text);
             config["Device"]["RetryCount"] = int.Parse(txtRetryCount.Text);
             config["Device"]["RetryDelay"] = int.Parse(txtRetryDelay.Text);
+            
+            // 更新自动重连配置
+            config["Device"]["AutoReconnect"] = chkAutoReconnect.Checked;
+            config["Device"]["ReconnectInterval"] = int.Parse(txtReconnectInterval.Text);
+            config["Device"]["MaxReconnectAttempts"] = int.Parse(txtMaxReconnectAttempts.Text);
 
             // 更新测量参数
             config["Measurement"]["Window"] = int.Parse(txtMeasureWindow.Text);
@@ -426,6 +530,19 @@ namespace RunoutInspection.UserControls
                 return false;
             }
 
+            // 验证自动重连配置
+            if (!int.TryParse(txtReconnectInterval.Text, out int reconnectInterval) || reconnectInterval < 1000)
+            {
+                errorMessage = "重连间隔必须至少为 1000 毫秒";
+                return false;
+            }
+
+            if (!int.TryParse(txtMaxReconnectAttempts.Text, out int maxAttempts) || maxAttempts < 0)
+            {
+                errorMessage = "最大重连次数必须是非负整数（0 = 无限）";
+                return false;
+            }
+
             errorMessage = null;
             return true;
         }
@@ -447,6 +564,11 @@ namespace RunoutInspection.UserControls
             txtReadTimeout.Text = "3000";
             txtRetryCount.Text = "3";
             txtRetryDelay.Text = "500";
+
+            // 自动重连配置默认值
+            chkAutoReconnect.Checked = true;
+            txtReconnectInterval.Text = "5000";
+            txtMaxReconnectAttempts.Text = "0";
 
             // 测量参数默认值
             txtMeasureWindow.Text = "3000";

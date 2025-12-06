@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS Measurements (
     -- 判定信息（记录测量时的允差，用于历史追溯）
     RunoutMin       REAL NOT NULL,                      -- 当时的允差下限
     RunoutMax       REAL NOT NULL,                      -- 当时的允差上限
-    Result          INTEGER NOT NULL,                   -- 判定结果:0=NG, 1=OK
+    Result          INTEGER NOT NULL,                   -- 判定结果:0=OK, 1=NG, 2=Error
     
     -- 可追溯信息
     Operator        TEXT,                               -- 操作员
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS Measurements (
     
     -- 约束：确保测量数据有效
     CHECK (Runout >= 0),
-    CHECK (Result IN (0, 1))
+    CHECK (Result IN (0, 1, 2))
 );
 
 -- 索引：按测量时间查询（最常用）
@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS Measurements (
     CreatedTime     TEXT NOT NULL,
     FOREIGN KEY(BitSpecId) REFERENCES ScrewBitSpecs(Id) ON DELETE RESTRICT,
     CHECK (Runout >= 0),
-    CHECK (Result IN (0, 1))
+    CHECK (Result IN (0, 1, 2))
 );
 
 CREATE INDEX IF NOT EXISTS idx_measurements_timestamp ON Measurements(Timestamp DESC);

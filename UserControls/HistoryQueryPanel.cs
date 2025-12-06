@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using RunoutInspection.Core.Entities;
@@ -28,6 +29,10 @@ namespace RunoutInspection.UserControls
         private int _totalPages = 1;       // 总页数
         private int _totalRecords = 0;     // 总记录数
         private const int PAGE_SIZE = 50;  // 每页显示条数
+
+        // 导出相关
+        private CancellationTokenSource _exportCts;  // 导出取消令牌
+        private bool _isExporting = false;           // 是否正在导出
 
         #endregion
 
@@ -433,8 +438,15 @@ namespace RunoutInspection.UserControls
         /// <summary>
         /// 导出 CSV 按钮
         /// </summary>
-        private void btnExport_Click(object sender, EventArgs e)
+        private async void btnExport_Click(object sender, EventArgs e)
         {
+            // 如果正在导出，则取消
+            if (_isExporting)
+            {
+                _exportCts?.Cancel();
+                return;
+            }
+
             try
             {
                 if (_totalRecords == 0)
@@ -451,23 +463,23 @@ namespace RunoutInspection.UserControls
 
                     if (dialog.ShowDialog() == DialogResult.OK)
                     {
-                        btnExport.Enabled = false;
-
-                        // 导出当前查询结果的所有数据（不仅是当前页）
-                        ExportAllQueryResultsToCsv(dialog.FileName);
-
-                        _logger.Info($"导出 CSV 成功：{dialog.FileName}");
-                        ShowSuccess($"成功导出 {_totalRecords} 条记录到 CSV 文件");
-
-                        btnExport.Enabled = true;
+                        await ExportWithProgressAsync(dialog.FileName);
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                _logger.Info("导出已取消");
+                ShowWarning("导出已取消");
             }
             catch (Exception ex)
             {
                 _logger.Error("导出 CSV 失败", ex);
                 ShowError($"导出失败：{ex.Message}");
-                btnExport.Enabled = true;
+            }
+            finally
+            {
+                ResetExportState();
             }
         }
 
@@ -476,10 +488,26 @@ namespace RunoutInspection.UserControls
         #region 导出功能
 
         /// <summary>
-        /// 导出所有查询结果到 CSV
+        /// 带进度的流式导出
         /// </summary>
-        private async void ExportAllQueryResultsToCsv(string filePath)
+        private async Task ExportWithProgressAsync(string filePath)
         {
+            // 初始化导出状态
+            _isExporting = true;
+            _exportCts = new CancellationTokenSource();
+
+            // 更新按钮状态
+            btnExport.Text = "取消导出";
+            btnQuery.Enabled = false;
+            btnReset.Enabled = false;
+
+            // 创建进度报告器
+            var progress = new Progress<ExportProgress>(p =>
+            {
+                // 在 UI 线程更新进度
+                UpdateExportProgress(p);
+            });
+
             try
             {
                 // 获取查询条件
@@ -498,45 +526,57 @@ namespace RunoutInspection.UserControls
                 else if (cmbResult.SelectedIndex == 2)
                     result = MeasurementResult.NG;
 
-                // 查询所有数据（不分页）
-                var allData = await _measurementRepo.QueryAsync(
+                // 调用流式导出
+                int exportedCount = await _measurementRepo.ExportToCsvStreamAsync(
+                    filePath,
                     startTime,
                     endTime,
                     bitSpecId,
                     result,
-                    1,
-                    int.MaxValue  // 获取所有记录
+                    progress,
+                    _exportCts.Token
                 );
 
-                // 生成 CSV
-                var csv = new StringBuilder();
-
-                // CSV 表头
-                csv.AppendLine("ID,测量时间,规格名称,峰值(mm),谷值(mm),偏摆度(mm),允差下限(mm),允差上限(mm),判定结果,备注");
-
-                // CSV 数据行
-                foreach (var measurement in allData)
-                {
-                    csv.AppendLine($"{measurement.Id}," +
-                                   $"{measurement.MeasureTime:yyyy-MM-dd HH:mm:ss}," +
-                                   $"{measurement.BitSpecName}," +
-                                   //$"{measurement.PeakValue:F4}," +
-                                   //$"{measurement.ValleyValue:F4}," +
-                                   $"{measurement.RunoutValue:F4}," +
-                                   $"{measurement.RunoutMin:F4}," +
-                                   $"{measurement.RunoutMax:F4}," +
-                                   $"{measurement.ResultText}," +
-                                   $"\"{measurement.Remark}\"");  // 备注可能包含逗号，用引号包裹
-                }
-
-                // 写入文件
-                File.WriteAllText(filePath, csv.ToString(), Encoding.UTF8);
+                _logger.Info($"导出 CSV 成功：{filePath}，共 {exportedCount} 条记录");
+                ShowSuccess($"成功导出 {exportedCount} 条记录到 CSV 文件");
             }
-            catch (Exception ex)
+            finally
             {
-                _logger.Error("导出 CSV 失败", ex);
-                throw;
+                _exportCts?.Dispose();
+                _exportCts = null;
             }
+        }
+
+        /// <summary>
+        /// 更新导出进度显示
+        /// </summary>
+        private void UpdateExportProgress(ExportProgress progress)
+        {
+            if (progress == null) return;
+
+            // 更新状态栏或标签显示进度
+            lblStatistics.Text = $"导出进度：{progress.Percentage}% ({progress.ExportedCount}/{progress.TotalCount})";
+
+            // 如果完成，显示完成信息
+            if (progress.IsCompleted)
+            {
+                lblStatistics.Text = $"导出完成：共 {progress.TotalCount} 条记录";
+            }
+        }
+
+        /// <summary>
+        /// 重置导出状态
+        /// </summary>
+        private void ResetExportState()
+        {
+            _isExporting = false;
+            btnExport.Text = "导出 CSV";
+            btnExport.Enabled = true;
+            btnQuery.Enabled = true;
+            btnReset.Enabled = true;
+
+            // 恢复统计显示
+            UpdateStatistics();
         }
 
         #endregion
